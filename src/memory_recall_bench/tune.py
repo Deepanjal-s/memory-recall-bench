@@ -7,6 +7,7 @@ import math
 from pathlib import Path
 
 from .cli import _budgets, adapter_factories, add_run_options, load_conversations, max_hits_arg
+from .report import tune_to_html
 from .runner import replay
 
 
@@ -122,7 +123,11 @@ def score(contexts_path, answers_path, baseline=None, tolerance=1.0):
             raise ValueError(f"arm {arm!r} has inconsistent max_hits or budget")
         complete = [qid for qid, row in rows.items() if row["recalled_all"]]
         correct = sum(answers[qid, arm]["correct"] for qid in rows)
+        ids = [row.get("ids") for row in rows.values()]
+        mean_messages = (sum(map(len, ids)) / len(rows)
+                         if all(isinstance(value, list) for value in ids) else None)
         arms.append(dict(arm=arm, max_hits=cap, budget=budget, n=len(rows), correct=correct,
+                         mean_messages=mean_messages,
                          accuracy=correct / len(rows),
                          recall=sum(row["recalled"] for row in rows.values()) / len(rows),
                          recall_all=len(complete) / len(rows),
@@ -153,12 +158,14 @@ def score(contexts_path, answers_path, baseline=None, tolerance=1.0):
 
 def _print_score(result):
     print(f"Baseline: {result['baseline']} (exact two-sided sign tests, unadjusted)")
-    print(f"{'arm':<36} {'accuracy':>9} {'recall':>8} {'all recall':>11} {'acc. if all':>12}"
+    print(f"{'arm':<36} {'mean messages':>13} {'accuracy':>9} {'recall':>8} {'all recall':>11} {'acc. if all':>12}"
           f" {'fixed':>6} {'broken':>7} {'p-value':>9}")
     for row in result["arms"]:
         conditional = row["accuracy_if_all_evidence"]
         conditional = "n/a" if conditional is None else f"{conditional:.1%}"
-        print(f"{row['arm']:<36} {row['accuracy']:9.1%} {row['recall']:8.1%} {row['recall_all']:11.1%}"
+        mean = row["mean_messages"]
+        messages = "n/a" if mean is None else f"{mean:.1f}"
+        print(f"{row['arm']:<36} {messages:>13} {row['accuracy']:9.1%} {row['recall']:8.1%} {row['recall_all']:11.1%}"
               f" {conditional:>12} {row['fixed']:6d} {row['broken']:7d} {row['p_value']:9.3g}")
     print(f"Recommended: {result['recommendation']} (within {result['tolerance']:g} points of best accuracy)")
     if result["note"]:
@@ -179,11 +186,14 @@ def tune_main(argv):
     scoring.add_argument("--baseline", help="Arm to compare against (default: largest cap, then largest budget).")
     scoring.add_argument("--tolerance", type=float, default=1.0, help="Accuracy tolerance in percentage points.")
     scoring.add_argument("--json", action="store_true", help="Print results as JSON.")
+    scoring.add_argument("--html", metavar="PATH", help="Write a self-contained HTML report.")
     args = parser.parse_args(argv)
     try:
         if args.command == "contexts":
             return _export(args, contexts)
         result = score(args.contexts, args.answers, args.baseline, args.tolerance)
+        if args.html:
+            Path(args.html).write_text(tune_to_html(result, args.contexts, args.answers), encoding="utf-8")
     except (OSError, ValueError, OverflowError) as exc:
         (contexts if args.command == "contexts" else scoring).error(str(exc))
     if args.json:

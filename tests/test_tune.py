@@ -1,5 +1,6 @@
 import json
 from pathlib import Path
+from xml.etree import ElementTree
 
 import pytest
 
@@ -48,6 +49,7 @@ def judgments(tmp_path):
             for i in range(10):
                 key = {"qid": str(i), "arm": arm}
                 context_file.write(json.dumps(dict(key, max_hits=cap, budget=8000,
+                                                   ids=["m1"] * (i % 2 + 1),
                                                    recalled=i < 8, recalled_all=6 <= i < 8)) + "\n")
                 answer_file.write(json.dumps(dict(key, correct=i < correct_count)) + "\n")
     return ["tune", "score", "--contexts", str(contexts), "--answers", str(answers)]
@@ -60,6 +62,7 @@ def test_score_math_and_recommendation(judgments, capsys):
     assert result["recommendation"] == "medium"
     small, medium, full = result["arms"]
     assert small["accuracy"] == 0.8
+    assert small["mean_messages"] == 1.5
     assert small["recall"] == 0.8
     assert small["recall_all"] == 0.2
     assert small["accuracy_if_all_evidence"] == 1.0
@@ -72,6 +75,36 @@ def test_score_math_and_recommendation(judgments, capsys):
     assert result["recommendation"] == "small"
     assert result["arms"][2]["broken"] == 5
     assert "No arm differed significantly" in result["note"]
+
+
+@pytest.mark.parametrize("arms", [("<script>",), ("small", "<script>", "full")])
+def test_score_html(tmp_path, arms):
+    contexts = tmp_path / "contexts & ids.jsonl"
+    answers = tmp_path / "answers.jsonl"
+    output = tmp_path / "tuning.html"
+    contexts.write_text("\n".join(
+        json.dumps(dict(qid="q", arm=arm, max_hits=i, budget=8000, ids=[str(j) for j in range(i)],
+                        recalled=True, recalled_all=True))
+        for i, arm in enumerate(arms, 1)
+    ), encoding="utf-8")
+    answers.write_text("\n".join(json.dumps(dict(qid="q", arm=arm, correct=True)) for arm in arms),
+                       encoding="utf-8")
+
+    assert main(["tune", "score", "--contexts", str(contexts), "--answers", str(answers),
+                 "--html", str(output)]) == 0
+    page = output.read_text(encoding="utf-8")
+    assert "<script>" not in page
+    assert "contexts &amp; ids.jsonl" in page
+    assert "Fixed" in page and "Broken" in page and "p-value" in page
+    assert "Recommended:" in page and "This does not establish equivalence." in page
+    for arm in arms:
+        label = "&lt;script&gt;" if arm == "<script>" else arm
+        assert f'<th scope="row">{label}</th>' in page
+    svg = ElementTree.fromstring("<svg" + page.split("<svg", 1)[1].split("</svg>", 1)[0] + "</svg>")
+    for series in ("accuracy", "recall-all"):
+        points = svg.findall(f"circle[@class='{series}']")
+        assert len(points) == len(arms)
+        assert [point.findtext("title").split(" — ")[0] for point in points] == list(arms)
 
 
 @pytest.mark.parametrize("fixed,broken,expected", [(0, 0, 1.0), (2, 2, 1.0), (1, 5, 0.21875)])

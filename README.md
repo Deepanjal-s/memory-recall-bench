@@ -198,6 +198,8 @@ percentage point of the best observed accuracy by default (`--tolerance`). At th
 same cap it prefers the lower budget among eligible arms. The paired sign tests
 report unadjusted p-values against the baseline.
 
+Add `--html tuning-report.html` to `mrb tune score` for a self-contained report with a chart of accuracy and all-evidence recall versus mean messages per arm.
+
 ## Audit report: why does retrieval miss?
 
 ```bash
