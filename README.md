@@ -170,12 +170,12 @@ first-stage order. `fuse=True` blends the two orders with RRF instead of trustin
 
 ## Tuning the context cap for your reader
 
-`mrb tune contexts` packs with no recent window by default (`--recent-share 0`), matching the setup of the
-precision-packing result in `results/README.md`; pass `--recent-share 0.5` to keep a recent window.
-
 In the [precision-limited packing experiment](results/README.md#precision-limited-packing-fewer-better-hits-answer-better-all-479-kaggle-gpu),
 fewer re-ranked hits improved the tested reader's accuracy. Use `mrb tune` to
 measure that trade-off with your own reader and judge.
+
+`mrb tune contexts` packs with no recent window by default (`--recent-share 0`), matching the setup of the
+precision-packing result in `results/README.md`; pass `--recent-share 0.5` to keep a recent window.
 
 ```sh
 mrb tune contexts --data PATH_TO_LONGMEMEVAL_JSON --adapters recent+bm25 --recent-share 0 --out contexts.jsonl
