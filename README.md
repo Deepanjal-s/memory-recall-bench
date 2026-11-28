@@ -256,6 +256,8 @@ mrb check --data longmemeval_s_cleaned.json --limit 60 --rankings rankings.json 
 
 As a GitHub Action (downloads and caches LongMemEval_s, writes the report to the job summary):
 
+Keep the example pinned to `@v0.6.0` until the `v0.7.0` tag is published.
+
 ```yaml
 - uses: Deepanjal-s/memory-recall-bench@v0.6.0
   with:
@@ -315,9 +317,10 @@ pytest
 
 ## Changelog
 
-- **Unreleased**: `--recent-share` on `mrb`, `mrb report`, and `mrb check` (how much of the budget the recent
-  window takes); the report suggests it when misses are ranked too low.
-  Reply pairs no longer take a same-role neighbour from another session (published numbers unchanged).
+- **0.7.0 (upcoming)** adds `--recent-share` and `--max-hits` to `mrb run` (also bare `mrb`), `mrb report`, and
+  `mrb check`. Use `mrb tune contexts` to export contexts at different hit caps and `mrb tune score` to compare
+  externally judged answers. Reply pairing now requires an opposite-role neighbour. The
+  [changelog](CHANGELOG.md) covers the new results and lists the corresponding commit IDs.
 - **0.6.0**: `mrb report`: one-page HTML retrieval audit (recall by budget and question type, every miss
   labelled never retrieved / ranked too low / incomplete, fixes ranked by the measured split); the Action
   uploads it as an artifact with `report: "true"`.
