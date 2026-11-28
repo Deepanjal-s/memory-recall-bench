@@ -577,7 +577,26 @@ B=3), same Qwen3-4B-Instruct-2507 reader and judge, reply pairs kept. The top-k 
 - **Per-kind k doesn't pay (checked offline).** Top-5 is best or tied on every question kind except
   multi-session, where top-10 scores 47.2 vs 44.0 (11 fixed / 7 broken, p=0.48). Even an oracle that knew
   each question's kind and used top-10 only for multi-session would reach 67.0 vs 66.2. Not pursued.
-- Where to look next: an adaptive cut (stop adding hits when the re-ranker score drops) instead of a fixed k,
+- **Adaptive cut (kernel `lme-precision-packing-adaptive`, same ranking, reader, judge, 8k cap, no recent
+  window).** Instead of a fixed k, keep every hit whose score (re-ranker logit + user prior) is within d of the
+  best hit among the re-ranked top 30 (the count is clamped to 1-20; reply partners added as usual). The
+  two values d=4 and d=6 were hard-coded in the kernel; no other values were tried. Top-5 in this kernel
+  reproduces 66.2 exactly.
+
+  | Arm | Mean / median messages | All-evidence recall | Accuracy | vs top 5 | vs full 8k |
+  |---|---:|---:|---:|---|---|
+  | cut d=6 | 8.5 / 6 | 75.4 | **68.3** | 35/25, p=0.25 | **61/31, p=0.002** |
+  | top 5 | 8.3 / 8 | 77.2 | 66.2 | — | 53/33, p=0.040 |
+  | cut d=4 | 6.2 / 4 | 62.8 | 61.4 | 24/47, p=0.009 | 54/57, p=0.85 |
+  | top 3 | 5.3 / 6 | 67.0 | 62.4 | 21/39, p=0.027 | 57/55, p=0.92 |
+
+  Cut d=6 is the highest accuracy observed in this repo; against the full 8k context it gives p=0.002
+  (0.016 after an exploratory Bonferroni correction over the seven arms compared with full 8k: top 3/5/10/20,
+  cut 4/6 and the 4k control). At the same mean size as top 5 it spends hits where scores are close and stops early where one hit
+  dominates. Against top 5 directly the gain is not significant. Cutting harder (d=4, top 3) loses evidence
+  and accuracy. Scored with `score_answers.py out-adaptive --base 'top5 recent=0' --base-budget 8000` (vs top 5)
+  and `mechanism.py`-style joins against `out-matched` (vs full 8k).
+- Where to look next (done above): an adaptive cut (stop adding hits when the re-ranker score drops) instead of a fixed k,
   and the per-kind split (multi-session gains at top-10, 47.2 vs 40.8 for the control; preference gains at top-5).
 - Caveats: one reader model (4B); the control differs from the earlier packing run's control on 12 of 479
   contexts because of the reply-pair fix in 8c7fac3 (accuracy 64.1 here vs 64.3 there). A rebuilt matched arm
