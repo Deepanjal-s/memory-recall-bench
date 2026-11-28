@@ -44,6 +44,57 @@ def supports_max_hits(factory) -> bool:
     return factory is _mem0 or (isinstance(factory, type) and issubclass(factory, RankedRetriever))
 
 
+def add_run_options(p, *, budgets="2k,8k,32k", adapters="fifo,flush,recent+random,recent+bm25"):
+    p.add_argument("--data", help="LongMemEval JSON file. Omit to use the built-in synthetic set.")
+    p.add_argument("--limit", type=int, help="Use only the first N conversations.")
+    p.add_argument("--budgets", default=budgets, help="Comma-separated, e.g. 2k,8k,32000")
+    p.add_argument("--adapters", default=adapters,
+                   help=f"Comma-separated from: {', '.join(BUILTIN)}")
+    p.add_argument("--recent-share", type=recent_share_arg,
+                   help="Fraction of the budget reserved for recent messages in adapters with a recent window "
+                        "(default: 0.5).")
+
+
+def load_conversations(args):
+    return load_longmemeval(args.data, limit=args.limit) if args.data else synthetic(n=args.limit or 20)
+
+
+def adapter_factories(p, adapters, recent_share, max_hits, *, sweeping=False):
+    names = adapters.split(",")
+    unknown = [a for a in names if a not in BUILTIN]
+    if unknown:
+        p.error(f"unknown adapters: {', '.join(unknown)}")
+
+    factories = [BUILTIN[a] for a in names]
+    ranked = {factory for factory in factories if supports_max_hits(factory)}
+    if recent_share is not None:
+        recent = {factory for factory in factories
+                  if (isinstance(factory, type) and issubclass(factory, _RecentPlusArchive))
+                  or (factory is _mem0 and (sweeping or max_hits is not None))}
+        if not recent:
+            print("Note: --recent-share has no effect because the selected adapters have no configurable recent window.",
+                  file=sys.stderr)
+    else:
+        recent = set()
+    settings = {}
+    if max_hits is not None:
+        if ranked:
+            settings["max_hits"] = max_hits
+            settings["recent_share"] = recent_share if recent_share is not None else 0.5
+        else:
+            print("Note: --max-hits applies only to ranked adapters.", file=sys.stderr)
+    for i, factory in enumerate(factories):
+        options = {}
+        if factory in recent:
+            options["recent_share"] = recent_share
+        if max_hits is not None and factory in ranked:
+            options["max_hits"] = max_hits
+        if options:
+            factories[i] = partial(factory, **options)
+
+    return factories, settings
+
+
 def main(argv: list[str] | None = None) -> int:
     argv = sys.argv[1:] if argv is None else argv
     if argv[:1] == ["check"]:
@@ -55,19 +106,15 @@ def main(argv: list[str] | None = None) -> int:
     if argv[:1] == ["export"]:
         from .check import export_main
         return export_main(argv[1:])
+    if argv[:1] == ["tune"]:
+        from .tune import tune_main
+        return tune_main(argv[1:])
     if argv[:1] == ["run"]:
         argv = argv[1:]
     p = argparse.ArgumentParser(epilog="Subcommands: 'mrb check --help' (CI regression check), "
-                                       "'mrb report --help' (HTML audit), 'mrb export --help'.",
+                                       "'mrb report --help' (HTML audit), 'mrb export --help', 'mrb tune --help' (reader context tuning).",
                                 prog="mrb", description="Measure whether chat memory keeps the facts it will need.")
-    p.add_argument("--data", help="LongMemEval JSON file. Omit to use the built-in synthetic set.")
-    p.add_argument("--limit", type=int, help="Use only the first N conversations.")
-    p.add_argument("--budgets", default="2k,8k,32k", help="Comma-separated, e.g. 2k,8k,32000")
-    p.add_argument("--adapters", default="fifo,flush,recent+random,recent+bm25",
-                   help=f"Comma-separated from: {', '.join(BUILTIN)}")
-    p.add_argument("--recent-share", type=recent_share_arg,
-                   help="Fraction of the budget reserved for recent messages in adapters with a recent window "
-                        "(default: 0.5).")
+    add_run_options(p)
     p.add_argument("--max-hits", type=max_hits_arg, metavar="N",
                    help="Pack at most N ranked hits in ranked adapters, plus their reply partners.")
     p.add_argument("--by-kind", action="store_true", help="One table per question type.")
@@ -76,39 +123,8 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--json", metavar="PATH", help="Also write per-conversation results as JSON.")
     args = p.parse_args(argv)
 
-    names = args.adapters.split(",")
-    unknown = [a for a in names if a not in BUILTIN]
-    if unknown:
-        p.error(f"unknown adapters: {', '.join(unknown)}")
-
-    factories = [BUILTIN[a] for a in names]
-    ranked = {factory for factory in factories if supports_max_hits(factory)}
-    if args.recent_share is not None:
-        recent = {factory for factory in factories
-                  if (isinstance(factory, type) and issubclass(factory, _RecentPlusArchive))
-                  or (factory is _mem0 and args.max_hits is not None)}
-        if not recent:
-            print("Note: --recent-share has no effect because the selected adapters have no configurable recent window.",
-                  file=sys.stderr)
-    else:
-        recent = set()
-    settings = {}
-    if args.max_hits is not None:
-        if ranked:
-            settings["max_hits"] = args.max_hits
-            settings["recent_share"] = args.recent_share if args.recent_share is not None else 0.5
-        else:
-            print("Note: --max-hits applies only to ranked adapters.", file=sys.stderr)
-    for i, factory in enumerate(factories):
-        options = {}
-        if factory in recent:
-            options["recent_share"] = args.recent_share
-        if args.max_hits is not None and factory in ranked:
-            options["max_hits"] = args.max_hits
-        if options:
-            factories[i] = partial(factory, **options)
-
-    convs = load_longmemeval(args.data, limit=args.limit) if args.data else synthetic(n=args.limit or 20)
+    factories, settings = adapter_factories(p, args.adapters, args.recent_share, args.max_hits)
+    convs = load_conversations(args)
     results = run(factories, convs, _budgets(args.budgets))
     metric = "recalled_all" if args.all_evidence else "recalled"
     rows = summarize(results, by_kind=args.by_kind, metric=metric)

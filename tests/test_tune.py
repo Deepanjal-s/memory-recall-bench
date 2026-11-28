@@ -1,0 +1,89 @@
+import json
+from pathlib import Path
+
+import pytest
+
+from memory_recall_bench import synthetic
+from memory_recall_bench.cli import main
+from memory_recall_bench.tune import sign_test
+
+
+def test_contexts_sweep_and_uncapped_packing(tmp_path, capsys, monkeypatch):
+    conv, = synthetic(n=1)
+    conv.question += " detail"
+    monkeypatch.setattr("memory_recall_bench.tune.load_conversations", lambda args: [conv])
+    output = tmp_path / "contexts.jsonl"
+    assert main(["tune", "contexts", "--limit", "1", "--recent-share", "0",
+                 "--max-hits", "1,all", "--budgets", "2k,8k", "--out", str(output)]) == 0
+    rows = {row["arm"]: row for row in map(json.loads, output.read_text().splitlines())}
+    assert set(rows) == {"recent+bm25:2000:1", "recent+bm25:2000:all",
+                         "recent+bm25:8000:1", "recent+bm25:8000:all"}
+    capped, uncapped = rows["recent+bm25:8000:1"], rows["recent+bm25:8000:all"]
+    assert capped["max_hits"] == 1
+    assert uncapped["max_hits"] == "all"
+    assert 0 < len(capped["ids"]) <= 2 < len(uncapped["ids"])
+    messages = {message.id: message for message in conv.messages}
+    assert uncapped["context"] == "\n".join(
+        f"{messages[mid].role}: {messages[mid].content}" for mid in uncapped["ids"]
+    )
+    assert uncapped["recalled"] == uncapped["recalled_all"] == bool(conv.evidence_ids.intersection(uncapped["ids"]))
+    assert uncapped["qid"] == conv.id and uncapped["question"] == conv.question
+    assert "all-evidence recall" in capsys.readouterr().out
+
+
+def test_contexts_default_sweep(tmp_path):
+    output = tmp_path / "contexts.jsonl"
+    assert main(["tune", "contexts", "--limit", "1", "--out", str(output)]) == 0
+    rows = list(map(json.loads, output.read_text().splitlines()))
+    assert [(row["budget"], row["max_hits"]) for row in rows] == [
+        (8000, cap) for cap in (3, 5, 10, 20, "all")
+    ]
+
+
+@pytest.fixture
+def judgments(tmp_path):
+    contexts, answers = tmp_path / "contexts.jsonl", tmp_path / "answers.jsonl"
+    with contexts.open("w", encoding="utf-8") as context_file, answers.open("w", encoding="utf-8") as answer_file:
+        for arm, cap, correct_count in [("small", 3, 8), ("medium", 5, 9), ("full", "all", 3)]:
+            for i in range(10):
+                key = {"qid": str(i), "arm": arm}
+                context_file.write(json.dumps(dict(key, max_hits=cap, budget=8000,
+                                                   recalled=i < 8, recalled_all=6 <= i < 8)) + "\n")
+                answer_file.write(json.dumps(dict(key, correct=i < correct_count)) + "\n")
+    return ["tune", "score", "--contexts", str(contexts), "--answers", str(answers)]
+
+
+def test_score_math_and_recommendation(judgments, capsys):
+    assert main([*judgments, "--json"]) == 0
+    result = json.loads(capsys.readouterr().out)
+    assert result["baseline"] == "full"
+    assert result["recommendation"] == "medium"
+    small, medium, full = result["arms"]
+    assert small["accuracy"] == 0.8
+    assert small["recall"] == 0.8
+    assert small["recall_all"] == 0.2
+    assert small["accuracy_if_all_evidence"] == 1.0
+    assert (medium["fixed"], medium["broken"], medium["p_value"]) == (6, 0, 0.03125)
+    assert full["accuracy_if_all_evidence"] == 0.0
+    assert result["note"] is None
+
+    assert main([*judgments, "--tolerance", "10", "--baseline", "small", "--json"]) == 0
+    result = json.loads(capsys.readouterr().out)
+    assert result["recommendation"] == "small"
+    assert result["arms"][2]["broken"] == 5
+    assert "No arm differed significantly" in result["note"]
+
+
+@pytest.mark.parametrize("fixed,broken,expected", [(0, 0, 1.0), (2, 2, 1.0), (1, 5, 0.21875)])
+def test_exact_sign_test(fixed, broken, expected):
+    assert sign_test(fixed, broken) == sign_test(broken, fixed) == expected
+
+
+def test_missing_answer_errors(judgments, capsys):
+    answers = Path(judgments[-1])
+    lines = answers.read_text().splitlines()
+    answers.write_text("\n".join(lines[1:]))
+    with pytest.raises(SystemExit) as exc:
+        main(judgments)
+    assert exc.value.code == 2
+    assert "missing answers" in capsys.readouterr().err

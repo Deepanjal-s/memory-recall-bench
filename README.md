@@ -168,6 +168,36 @@ first-stage order. `fuse=True` blends the two orders with RRF instead of trustin
 > hybrid's top 100, all-evidence recall at 4k goes from 63.0% to 71.4%, and judged answer accuracy peaks at
 > 64.9% with an 8k context (vs 59.1% for the hybrid at 4k). Plain replacement beats `fuse=True`.
 
+## Tuning the context cap for your reader
+
+`mrb tune contexts` packs with no recent window by default (`--recent-share 0`), matching the setup of the
+precision-packing result in `results/README.md`; pass `--recent-share 0.5` to keep a recent window.
+
+In the [precision-limited packing experiment](results/README.md#precision-limited-packing-fewer-better-hits-answer-better-all-479-kaggle-gpu),
+fewer re-ranked hits improved the tested reader's accuracy. Use `mrb tune` to
+measure that trade-off with your own reader and judge.
+
+```sh
+mrb tune contexts --data PATH_TO_LONGMEMEVAL_JSON --adapters recent+bm25 --recent-share 0 --out contexts.jsonl
+# Run YOUR_READER on each context and question, then grade with YOUR_JUDGE.
+mrb tune score --contexts contexts.jsonl --answers judgments.jsonl
+```
+
+The export sweeps `3,5,10,20,all` ranked hits at an 8,000-token budget by default.
+Use `--max-hits` and `--budgets` to change the sweep. `all` packs as many ranked hits
+as fit under the budget. Adapters without ranked hit caps produce the same context
+at every cap for a given budget. Use the same reader and judge settings for every
+arm and put one JSON object per context in `judgments.jsonl`, with the original
+`qid` and `arm` and a JSON boolean `correct`. Use the source dataset's reference
+answer for judging. The commands themselves do not call a reader or judge.
+
+Scoring compares paired answers against the largest cap by default. Use
+`--baseline` with an arm name to choose another comparator, or `--json` for
+machine-readable results. The recommendation picks the smallest cap within one
+percentage point of the best observed accuracy by default (`--tolerance`). At the
+same cap it prefers the lower budget among eligible arms. The paired sign tests
+report unadjusted p-values against the baseline.
+
 ## Audit report: why does retrieval miss?
 
 ```bash

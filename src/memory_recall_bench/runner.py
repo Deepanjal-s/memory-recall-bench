@@ -30,6 +30,26 @@ def _instantiate(make):
     return make
 
 
+def replay(make, conv: Conversation, budget: int, strict: bool = True):
+    adapter = _instantiate(make)
+    adapter.reset(budget)
+    for m in conv.messages:
+        adapter.add(m)
+    ids = list(adapter.context(conv.question))
+    by_id = {m.id: m for m in conv.messages}
+    unknown = [i for i in ids if i not in by_id]
+    if unknown:
+        raise ValueError(f"{adapter.name} returned unknown message ids: {unknown[:3]}")
+    used = sum(by_id[i].tokens for i in set(ids))
+    if strict and used > budget:
+        raise BudgetExceeded(f"{adapter.name} used {used} tokens with a budget of {budget} "
+                             f"on conversation {conv.id}")
+    kept = set(ids)
+    recalled = bool(conv.evidence_ids & kept)
+    recalled_all = all(group & kept for group in conv.evidence_groups)
+    return adapter.name, ids, used, recalled, recalled_all
+
+
 def run(adapters: Iterable[Callable[[], MemoryAdapter] | MemoryAdapter], conversations: list[Conversation],
         budgets: Iterable[int], strict: bool = True) -> list[Result]:
     """Replay every conversation through every adapter at every budget.
@@ -42,23 +62,8 @@ def run(adapters: Iterable[Callable[[], MemoryAdapter] | MemoryAdapter], convers
     for make in adapters:
         for budget in budgets:
             for conv in conversations:
-                adapter = _instantiate(make)
-                adapter.reset(budget)
-                for m in conv.messages:
-                    adapter.add(m)
-                ids = list(adapter.context(conv.question))
-                by_id = {m.id: m for m in conv.messages}
-                unknown = [i for i in ids if i not in by_id]
-                if unknown:
-                    raise ValueError(f"{adapter.name} returned unknown message ids: {unknown[:3]}")
-                used = sum(by_id[i].tokens for i in set(ids))
-                if strict and used > budget:
-                    raise BudgetExceeded(f"{adapter.name} used {used} tokens with a budget of {budget} "
-                                         f"on conversation {conv.id}")
-                kept = set(ids)
-                results.append(Result(adapter.name, budget, conv.id, conv.kind,
-                                      bool(conv.evidence_ids & kept),
-                                      all(g & kept for g in conv.evidence_groups),
+                name, ids, used, recalled, recalled_all = replay(make, conv, budget, strict)
+                results.append(Result(name, budget, conv.id, conv.kind, recalled, recalled_all,
                                       used, conv.evidence_age_tokens()))
     return results
 
