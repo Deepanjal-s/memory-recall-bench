@@ -537,12 +537,14 @@ judged by the same Qwen3-4B judge.
 
 **Judge audit (prompted by the failed run).** The judge answered "yes" to 204 of the 479 literal `[OOM]`
 responses (109 of 132 temporal-reasoning questions), so a junk response string can fool it. To check that
-this doesn't affect the real results, I hand-graded a random sample of 50 judged answers from the 4B run
-(recent+hybrid at 4k, preference questions excluded) against the gold answers. I agreed with the judge on
+this doesn't affect the real results, an AI assistant (Claude), not a person, re-graded a random sample of
+50 judged answers from the 4B run
+(recent+hybrid at 4k, preference questions excluded) against the gold answers. It agreed with the judge on
 47–48 of 50 (about 95%): one off-by-one day count wrongly marked wrong, one partial job title wrongly
 marked right, one borderline case. On real refusals ("not mentioned"), the judge says yes about 10% of the
 time, mostly where the refusal still contains part of the answer. The published accuracy numbers stand
-with roughly ±2–3 points of judge noise. Paired comparisons are less affected, because both arms share it.
+with roughly ±2–3 points of judge noise. Paired comparisons are less affected, because both arms share it. No human audit of the
+judge has been done. (Corrected 29 Nov 2026: an earlier version said the grading was done by hand by the author.)
 Future kernels drop non-answers like `[OOM]` before judging. Lab repo `kaggle/stronger-reader/`:
 `build_kernel.py` (kernel `lme-stronger-reader`, private), `score_compare.py`.
 
