@@ -625,3 +625,25 @@ https://www.kaggle.com/datasets/deepanjalshukla95/lme-precision-packing-results)
 
 Lab repo `kaggle/precision-packing/`: `build_kernel.py` (kernels `lme-precision-packing` and
 `lme-precision-packing-matched` via `--matched`, private), `score_answers.py`, `precision_packing_summary.json`.
+
+## Does the best cap depend on reader size? (0.6B, 1.7B, 4B readers)
+
+Same contexts as the precision-packing runs (8k cap, no recent window), with the reader swapped for
+`Qwen/Qwen3-0.6B` and `Qwen/Qwen3-1.7B` (thinking disabled). The judge stays Qwen3-4B-Instruct-2507. The 4B
+row repeats the results above (reader Qwen3-4B-Instruct-2507, from earlier kernels).
+
+| Reader | top 3 | top 5 | cut d=6 | top 10 | top 20 | full ranking | best observed arm vs full (fixed/broken) |
+|---|---:|---:|---:|---:|---:|---:|---|
+| 0.6B | 40.5 | 41.3 | **42.0** | 40.5 | 34.9 | 35.9 | cut 6: 69/40, p=0.007 |
+| 1.7B | **54.3** | 53.2 | 51.6 | 50.9 | 48.9 | 48.2 | top 3: 64/35, p=0.005 |
+| 4B | 62.4 | 66.2 | **68.3** | 65.1 | 63.0 | 62.0 | cut 6: 61/31, p=0.002 |
+| all-evidence recall | 67.0 | 77.2 | 75.4 | 84.8 | 87.3 | 87.5 | |
+
+- **For all three readers a small cap beats packing the full ranking**, by about 6 points for the best small
+  cap (picked after seeing the results, so read the p-values as optimistic).
+- **No clean scaling rule.** The best cap is not monotonic in reader size (cut 6, top 3, cut 6). "Smaller
+  readers need fewer passages" is not supported by these runs.
+- Top 20 and the full ranking are not distinguishable for any reader (within 1 point; p=0.47-0.72; their
+  contexts are identical for 125 of 479 questions).
+- Caveats: one model family; the small readers are the hybrid Qwen3 checkpoints while the 4B reader is the
+  2507 instruct one, so size and checkpoint type are confounded; the judge is 4B throughout. Lab repo `kaggle/reader-size/`.
