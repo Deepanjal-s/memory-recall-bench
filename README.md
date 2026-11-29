@@ -256,6 +256,10 @@ mrb check --data longmemeval_s_cleaned.json --limit 60 --rankings rankings.json 
 mrb check --data longmemeval_s_cleaned.json --limit 60 --rankings rankings.json --budget 4k           --baseline retrieval-baseline.json --max-drop 0.02 --min-recall 0.8
 ```
 
+A supplied baseline path must exist unless the same invocation also uses `--write-baseline`.
+Comparisons require matching question IDs, budget, metric, `--max-hits`, and `--recent-share`.
+Older baselines still load with a warning about missing comparison fields.
+
 As a GitHub Action (downloads and caches LongMemEval_s, writes the report to the job summary):
 
 Keep the example pinned to `@v0.6.0` until the `v0.7.0` tag is published.

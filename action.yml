@@ -23,7 +23,7 @@ inputs:
     description: Fail below this recall (0-1). Empty = no floor.
     default: ""
   baseline:
-    description: Baseline JSON from an earlier `mrb check --write-baseline` (commit it to your repo).
+    description: Path to an existing baseline JSON from `mrb check --write-baseline` (commit it to your repo).
     default: ""
   max-drop:
     description: Allowed drop below the baseline (0-1).

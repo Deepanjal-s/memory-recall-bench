@@ -53,7 +53,14 @@ class RankedFromFile(RankedRetriever):
             key = (c.messages[0].id, c.question)
             if key in self._by_key:
                 raise ValueError(f"two conversations share first message and question: {c.id}")
-            self._by_key[key] = rankings[c.id]
+            ranking = rankings[c.id]
+            if not isinstance(ranking, list) or not all(isinstance(i, str) for i in ranking):
+                raise ValueError(f"ranking for conversation {c.id} must be a list of strings")
+            if ranking:
+                message_ids = {m.id for m in c.messages}
+                if message_ids.isdisjoint(ranking):
+                    raise ValueError(f"ranking for conversation {c.id} contains no known message ids")
+            self._by_key[key] = ranking
         if missing:
             raise KeyError(f"rankings file has no entry for {len(missing)} conversations, e.g. {missing[:3]}")
 

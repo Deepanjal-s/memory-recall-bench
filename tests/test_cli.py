@@ -34,6 +34,17 @@ def test_max_hits_rejects_invalid_values(args, hits, capsys):
     assert "argument --max-hits: must be a positive integer" in capsys.readouterr().err
 
 
+@pytest.mark.parametrize("limit", ["0", "-1"])
+@pytest.mark.parametrize("args", [
+    [], ["run"], ["export", "--out", "unused.jsonl"], ["check", "--adapter", "recent+bm25"],
+])
+def test_limit_rejects_nonpositive_values(args, limit, capsys):
+    with pytest.raises(SystemExit) as exc:
+        main([*args, "--limit", limit])
+    assert exc.value.code == 2
+    assert "argument --limit: must be a positive integer" in capsys.readouterr().err
+
+
 def test_run_applies_max_hits(tmp_path, capsys):
     output = tmp_path / "results.json"
     assert main(["run", "--adapters", "recent+bm25", "--budgets", "2k", "--recent-share", "0",

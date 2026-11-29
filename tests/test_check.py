@@ -19,6 +19,8 @@ def test_baseline_round_trip_and_regression(tmp_path, capsys):
                  "--write-baseline", str(base)]) == 0
     saved = json.loads(base.read_text())
     assert saved["n"] == 8 and saved["budget"] == 2000
+    assert saved["question_ids"] == sorted(c.id for c in synthetic(n=8))
+    assert saved["max_hits"] is None and saved["recent_share"] == 0.5
     # same retriever against its own baseline passes
     assert main(["check", "--adapter", "recent+bm25", "--limit", "8", "--budget", "2k", "--baseline", str(base)]) == 0
     # a worse retriever fails unless the allowed drop covers the gap
@@ -27,6 +29,50 @@ def test_baseline_round_trip_and_regression(tmp_path, capsys):
         assert "broken" in capsys.readouterr().out
         assert main(["check", "--adapter", "fifo", "--limit", "8", "--budget", "2k", "--baseline", str(base),
                      "--max-drop", "1"]) == 0
+
+
+def test_missing_baseline_requires_write_baseline(tmp_path, capsys):
+    base = tmp_path / "base.json"
+    args = ["check", "--adapter", "recent+bm25", "--limit", "1", "--baseline", str(base)]
+    with pytest.raises(SystemExit) as exc:
+        main(args)
+    assert exc.value.code != 0
+    error = capsys.readouterr().err
+    assert "baseline file not found" in error and str(base) in error
+    assert main([*args, "--write-baseline", str(base)]) == 0
+    assert base.is_file()
+    assert main(args) == 0
+
+
+@pytest.mark.parametrize(("field", "value"), [
+    ("question_ids", ["different-question"]),
+    ("max_hits", 1),
+    ("recent_share", 0.25),
+])
+def test_check_rejects_incompatible_baseline(tmp_path, capsys, field, value):
+    base = tmp_path / "base.json"
+    args = ["check", "--adapter", "recent+bm25", "--limit", "1"]
+    assert main([*args, "--write-baseline", str(base)]) == 0
+    saved = json.loads(base.read_text())
+    saved[field] = value
+    base.write_text(json.dumps(saved))
+    with pytest.raises(SystemExit) as exc:
+        main([*args, "--baseline", str(base)])
+    assert exc.value.code != 0
+    assert f"baseline was made with different {field}" in capsys.readouterr().err
+
+
+def test_check_accepts_legacy_baseline_with_warning(tmp_path, capsys):
+    base = tmp_path / "base.json"
+    args = ["check", "--adapter", "recent+bm25", "--limit", "1"]
+    assert main([*args, "--write-baseline", str(base)]) == 0
+    saved = json.loads(base.read_text())
+    for field in ("question_ids", "max_hits", "recent_share"):
+        del saved[field]
+    base.write_text(json.dumps(saved))
+    capsys.readouterr()
+    assert main([*args, "--baseline", str(base)]) == 0
+    assert "warning: baseline is missing comparison fields" in capsys.readouterr().out
 
 
 def test_compare_lists_fixed_and_broken():

@@ -29,15 +29,18 @@ def recent_share_arg(text: str) -> float:
     return share
 
 
-def max_hits_arg(text: str) -> int:
+def positive_int_arg(text: str) -> int:
     message = "must be a positive integer"
     try:
-        hits = int(text)
+        value = int(text)
     except ValueError:
         raise argparse.ArgumentTypeError(message) from None
-    if hits < 1:
+    if value < 1:
         raise argparse.ArgumentTypeError(message)
-    return hits
+    return value
+
+
+max_hits_arg = positive_int_arg
 
 
 def supports_max_hits(factory) -> bool:
@@ -46,7 +49,7 @@ def supports_max_hits(factory) -> bool:
 
 def add_run_options(p, *, budgets="2k,8k,32k", adapters="fifo,flush,recent+random,recent+bm25"):
     p.add_argument("--data", help="LongMemEval JSON file. Omit to use the built-in synthetic set.")
-    p.add_argument("--limit", type=int, help="Use only the first N conversations.")
+    p.add_argument("--limit", type=positive_int_arg, help="Use only the first N conversations.")
     p.add_argument("--budgets", default=budgets, help="Comma-separated, e.g. 2k,8k,32000")
     p.add_argument("--adapters", default=adapters,
                    help=f"Comma-separated from: {', '.join(BUILTIN)}")

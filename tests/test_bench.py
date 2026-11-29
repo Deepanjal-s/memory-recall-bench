@@ -8,6 +8,8 @@ from memory_recall_bench import (
 )
 from memory_recall_bench.cli import main
 from memory_recall_bench.adapters import RankedRetriever
+from memory_recall_bench.external import RankedFromFile
+from memory_recall_bench.runner import replay
 from memory_recall_bench.types import Message
 
 CONVS = synthetic(n=24, turns=150, seed=1)
@@ -91,6 +93,20 @@ def test_budget_violations_are_caught():
     with pytest.raises(BudgetExceeded):
         run([Cheater], CONVS[:1], [500])
     assert run([Cheater], CONVS[:1], [500], strict=False)[0].recalled
+
+
+def test_replay_deduplicates_context_in_adapter_order():
+    conv = CONVS[0]
+    first, second = conv.messages[:2]
+
+    class Repeating(FIFO):
+        def context(self, query):
+            return [second.id, first.id, second.id, first.id]
+
+    budget = first.tokens + second.tokens
+    _, ids, used, _, _ = replay(Repeating, conv, budget)
+    assert ids == [second.id, first.id]
+    assert used == budget
 
 
 def test_unknown_ids_are_rejected():
@@ -208,6 +224,32 @@ def test_cli_by_kind_and_all_evidence(capsys):
     assert main(["--limit", "4", "--budgets", "2k", "--by-kind", "--all-evidence"]) == 0
     out = capsys.readouterr().out
     assert "All-evidence recall" in out and "[synthetic]" in out
+
+
+@pytest.mark.parametrize(("ranking", "error"), [
+    ("message-id", "must be a list of strings"),
+    ({"message-id": 1}, "must be a list of strings"),
+    ([1], "must be a list of strings"),
+    (["unknown-message"], "contains no known message ids"),
+])
+def test_external_rejects_invalid_ranking(tmp_path, ranking, error):
+    conv = CONVS[0]
+    path = tmp_path / "rankings.json"
+    path.write_text(json.dumps({conv.id: ranking}), encoding="utf-8")
+    with pytest.raises(ValueError, match=error):
+        RankedFromFile(path, [conv])
+
+
+@pytest.mark.parametrize("has_match", [False, True])
+def test_external_accepts_empty_or_partially_known_ranking(tmp_path, has_match):
+    conv = CONVS[0]
+    known = conv.messages[0].id
+    ranking = ["unknown-message", known] if has_match else []
+    path = tmp_path / "rankings.json"
+    path.write_text(json.dumps({conv.id: ranking}), encoding="utf-8")
+    adapter = RankedFromFile(path, [conv], recent_share=0, pair=False)
+    _, ids, _, _, _ = replay(adapter, conv, conv.total_tokens)
+    assert ids == ([known] if has_match else [])
 
 
 def test_external_rankings_round_trip(tmp_path):

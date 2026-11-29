@@ -21,7 +21,7 @@ from pathlib import Path
 
 from .adapters import BUILTIN
 from .datasets import load_longmemeval, synthetic
-from .cli import max_hits_arg, recent_share_arg, supports_max_hits
+from .cli import max_hits_arg, positive_int_arg, recent_share_arg, supports_max_hits
 from .external import RankedFromFile, export_conversations
 from .runner import run
 
@@ -38,7 +38,7 @@ def _load(args) -> list:
 def export_main(argv: list[str]) -> int:
     p = argparse.ArgumentParser(prog="mrb export", description="Write conversations as JSONL for an external system.")
     p.add_argument("--data", help="LongMemEval JSON file. Omit to use the built-in synthetic set.")
-    p.add_argument("--limit", type=int)
+    p.add_argument("--limit", type=positive_int_arg)
     p.add_argument("--out", required=True)
     args = p.parse_args(argv)
     convs = _load(args)
@@ -51,14 +51,14 @@ def evaluate(convs, make, budget: int, metric: str) -> dict:
     results = run([make], convs, [budget])
     hits = sorted(r.conversation for r in results if getattr(r, metric))
     return {"budget": budget, "metric": metric, "n": len(results), "recall": len(hits) / len(results),
-            "hits": hits}
+            "hits": hits, "question_ids": sorted(r.conversation for r in results)}
 
 
 def compare(current: dict, baseline: dict | None, min_recall: float | None, max_drop: float) -> tuple[bool, list[str]]:
     """Return (ok, report lines)."""
     lines = [f"**Retrieval check**: {current['metric']} at {current['budget']} tokens, "
              f"{current['n']} questions: **{current['recall']:.1%}**"]
-    if "max_hits" in current:
+    if current.get("max_hits") is not None:
         lines.append(f"- Ranked packing: max_hits={current['max_hits']}, recent_share={current['recent_share']:g}")
     ok = True
     if min_recall is not None:
@@ -68,6 +68,14 @@ def compare(current: dict, baseline: dict | None, min_recall: float | None, max_
     if baseline is not None:
         if (baseline["budget"], baseline["metric"]) != (current["budget"], current["metric"]):
             raise ValueError("baseline was made with a different budget or metric")
+        missing = []
+        for field in ("question_ids", "max_hits", "recent_share"):
+            if field not in baseline:
+                missing.append(field)
+            elif baseline[field] != current[field]:
+                raise ValueError(f"baseline was made with different {field}")
+        if missing:
+            lines.append(f"- warning: baseline is missing comparison fields: {', '.join(missing)}")
         base_hits, now_hits = set(baseline["hits"]), set(current["hits"])
         broken, fixed = sorted(base_hits - now_hits), sorted(now_hits - base_hits)
         passed = current["recall"] >= baseline["recall"] - max_drop
@@ -84,7 +92,7 @@ def compare(current: dict, baseline: dict | None, min_recall: float | None, max_
 def check_main(argv: list[str]) -> int:
     p = argparse.ArgumentParser(prog="mrb check", description="Fail when retrieval recall regresses.")
     p.add_argument("--data", help="LongMemEval JSON file. Omit to use the built-in synthetic set.")
-    p.add_argument("--limit", type=int)
+    p.add_argument("--limit", type=positive_int_arg)
     src = p.add_mutually_exclusive_group(required=True)
     src.add_argument("--rankings", help="Rankings JSON from your system: {conversation id: [message ids, best first]}")
     src.add_argument("--adapter", choices=sorted(BUILTIN), help="Check a built-in retriever instead (demo).")
@@ -103,6 +111,13 @@ def check_main(argv: list[str]) -> int:
 
     if args.max_hits is not None and args.adapter and not supports_max_hits(BUILTIN[args.adapter]):
         p.error("--max-hits requires --rankings or a ranked adapter")
+    baseline = None
+    if args.baseline:
+        try:
+            baseline = json.loads(Path(args.baseline).read_text(encoding="utf-8"))
+        except FileNotFoundError:
+            if not args.write_baseline:
+                p.error(f"baseline file not found: {args.baseline}")
     convs = _load(args)
     if args.rankings:
         make = partial(RankedFromFile, args.rankings, convs, name="yours",
@@ -112,14 +127,11 @@ def check_main(argv: list[str]) -> int:
     else:
         make = BUILTIN[args.adapter]
     current = evaluate(convs, make, _budget(args.budget), "recalled_all" if args.all_evidence else "recalled")
-    if args.max_hits is not None:
-        current.update(max_hits=args.max_hits, recent_share=args.recent_share)
-    baseline = None
-    if args.baseline and Path(args.baseline).exists():
-        baseline = json.loads(Path(args.baseline).read_text(encoding="utf-8"))
-    elif args.baseline:
-        print(f"note: baseline {args.baseline} not found; checking the floor only")
-    ok, lines = compare(current, baseline, args.min_recall, args.max_drop)
+    current.update(max_hits=args.max_hits, recent_share=args.recent_share)
+    try:
+        ok, lines = compare(current, baseline, args.min_recall, args.max_drop)
+    except ValueError as exc:
+        p.error(str(exc))
     report = "\n".join(lines)
     print(report)
     summary = os.environ.get("GITHUB_STEP_SUMMARY")

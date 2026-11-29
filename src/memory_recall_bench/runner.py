@@ -35,12 +35,12 @@ def replay(make, conv: Conversation, budget: int, strict: bool = True):
     adapter.reset(budget)
     for m in conv.messages:
         adapter.add(m)
-    ids = list(adapter.context(conv.question))
+    ids = list(dict.fromkeys(adapter.context(conv.question)))
     by_id = {m.id: m for m in conv.messages}
     unknown = [i for i in ids if i not in by_id]
     if unknown:
         raise ValueError(f"{adapter.name} returned unknown message ids: {unknown[:3]}")
-    used = sum(by_id[i].tokens for i in set(ids))
+    used = sum(by_id[i].tokens for i in ids)
     if strict and used > budget:
         raise BudgetExceeded(f"{adapter.name} used {used} tokens with a budget of {budget} "
                              f"on conversation {conv.id}")
