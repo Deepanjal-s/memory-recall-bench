@@ -1,5 +1,7 @@
 import json
 
+import pytest
+
 from memory_recall_bench.cli import main
 from memory_recall_bench.datasets import synthetic
 from memory_recall_bench.report import LOW, NEVER, build, diagnose, to_html
@@ -64,6 +66,19 @@ def test_html_escapes_content(tmp_path):
                        "groups": [{"status": NEVER, "best_rank": None}]}]}
     page = to_html(rep)
     assert "<script>" not in page and "&lt;script&gt;" in page and "<b>x</b>" not in page
+
+
+@pytest.mark.parametrize(("focus", "label"), [(500, "0.5k"), (999, "0.999k"), (1500, "1.5k"), (4000, "4k")])
+def test_html_budget_labels(tmp_path, focus, label):
+    convs = [_conv()]
+    rankings = _rankings(convs, tmp_path / "rankings.json")
+    rep = build(convs, str(rankings), [focus], focus)
+    page = to_html(rep)
+    assert f"<td>{label}</td>" in page
+    assert f"focus budget {label} tokens" in page
+    assert f"a {label}-token context" in page
+    assert f"By question type ({label}," in page
+    assert f"Why questions miss ({len(rep['misses'])} at {label})" in page
 
 
 def test_recent_share_zero_gives_ranking_the_whole_budget(tmp_path):

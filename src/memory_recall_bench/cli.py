@@ -10,6 +10,12 @@ from .datasets import load_longmemeval, synthetic
 from .runner import run, summarize, to_records
 
 
+def format_budget(tokens: int) -> str:
+    thousands, remainder = divmod(abs(tokens), 1000)
+    label = f"{thousands}.{remainder:03d}".rstrip("0") if remainder else str(thousands)
+    return f"{'-' if tokens < 0 else ''}{label}k"
+
+
 def _budgets(text: str) -> list[int]:
     out = []
     for part in text.split(","):
@@ -146,7 +152,7 @@ def main(argv: list[str] | None = None) -> int:
             print(f"\n[{kind}] n={sub[0]['n']}")
         else:
             print()
-        print("adapter".ljust(width) + "".join(f"{b // 1000}k".rjust(18) for b in budgets))
+        print("adapter".ljust(width) + "".join(format_budget(b).rjust(18) for b in budgets))
         for a in adapters:
             cells = [f"{table[(a, b)]['recall']:.0%} [{table[(a, b)]['ci_low']:.0%}-{table[(a, b)]['ci_high']:.0%}]".rjust(18)
                      for b in budgets]

@@ -23,6 +23,12 @@ def test_default_run_matches_pre_max_hits_output(tmp_path, capsys):
     )
 
 
+def test_run_labels_fractional_thousands_in_budget_header(capsys):
+    assert main(["run", "--limit", "1", "--adapters", "fifo", "--budgets", "500,999,1000,1500,4000"]) == 0
+    header = next(line for line in capsys.readouterr().out.splitlines() if line.startswith("adapter"))
+    assert header.split() == ["adapter", "0.5k", "0.999k", "1k", "1.5k", "4k"]
+
+
 @pytest.mark.parametrize("args", [
     ["run"], ["check", "--adapter", "recent+bm25"], ["report", "--rankings", "unused.json"],
 ])

@@ -76,3 +76,51 @@ jobs:
           budget: 4k
           min-recall: "0.5"
           report: "true"
+      - name: Record successful gate runs in failure tests
+        run: |
+          cat > "$RUNNER_TEMP/track-gate.bash" <<'EOF'
+          mrb() {
+            command mrb "$@" || return "$?"
+            if [[ "$1" == check ]]; then
+              touch "$GATE_MARKER"
+            fi
+          }
+          EOF
+      # The artifact from the first run already uses this name, so the second upload fails.
+      - uses: ./
+        id: upload-failure
+        continue-on-error: true
+        env:
+          BASH_ENV: ${{ runner.temp }}/track-gate.bash
+          GATE_MARKER: ${{ runner.temp }}/gate-after-upload-failure
+        with:
+          data: ${{ runner.temp }}/longmemeval_s_cleaned.json
+          rankings: rankings.json
+          limit: "30"
+          min-recall: "0.5"
+          report: "true"
+      - name: Block the HTML output path
+        run: |
+          mv "$RUNNER_TEMP/retrieval-report.html" "$RUNNER_TEMP/retrieval-report.saved.html"
+          mkdir "$RUNNER_TEMP/retrieval-report.html"
+      - uses: ./
+        id: report-failure
+        continue-on-error: true
+        env:
+          BASH_ENV: ${{ runner.temp }}/track-gate.bash
+          GATE_MARKER: ${{ runner.temp }}/gate-after-report-failure
+        with:
+          data: ${{ runner.temp }}/longmemeval_s_cleaned.json
+          rankings: rankings.json
+          limit: "30"
+          min-recall: "0.5"
+          report: "true"
+      - name: Verify optional-step failures propagate and the gate still passes
+        env:
+          UPLOAD_OUTCOME: ${{ steps.upload-failure.outcome }}
+          REPORT_OUTCOME: ${{ steps.report-failure.outcome }}
+        run: |
+          test "$UPLOAD_OUTCOME" = failure
+          test "$REPORT_OUTCOME" = failure
+          test -f "$RUNNER_TEMP/gate-after-upload-failure"
+          test -f "$RUNNER_TEMP/gate-after-report-failure"

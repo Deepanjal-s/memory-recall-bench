@@ -29,7 +29,7 @@ That split has only `single-session-user` questions, which flatter keyword retri
 
 ## Results on the full benchmark
 
-On all 479 labelled LongMemEval_s questions (~115k tokens of history each), at a 16k budget:
+Results from memory-recall-bench 0.3.0 on all 479 labelled LongMemEval_s questions (~115k tokens of history each), at a 16k budget:
 
 | | FIFO | llama_index `Memory` | Recent + BM25 |
 |---|---|---|---|
@@ -203,11 +203,11 @@ Add `--html tuning-report.html` to `mrb tune score` for a self-contained report 
 ## Audit report: why does retrieval miss?
 
 ```bash
-mrb report --data longmemeval_s.json --rankings rankings.json --name "our search" --out report.html
+mrb report --data longmemeval_s.json --rankings rankings.json --name "our search" --out report.html --json report.json
 ```
 
-One self-contained HTML page: recall at each budget, recall per question type, and every question that misses
-evidence at the focus budget (`--focus 4k`), labelled with the cause found in *your* ranking:
+The HTML page shows recall at each budget, recall per question type, and up to 25 example misses at the focus
+budget (`--focus 4k`). The report JSON contains the full list. Miss diagnostics include
 **never retrieved** (no needed session anywhere in the ranking: a first-stage recall problem), **ranked too
 low** (found, but below what fits: a precision problem), and **incomplete** (some needed sessions in, others
 out). Fixes are suggested in order of the measured split. On ai-chat-memory's BM25 search, 153 of 188 misses
@@ -215,8 +215,9 @@ at 4k were "ranked too low", which is what pointed to a re-ranker.
 
 By default half of each budget holds the most recent messages (`--recent-share 0.5`). If your app sends the
 live conversation separately, pass `--recent-share 0` (also on `mrb check`) so the whole budget goes to your
-ranking. On LongMemEval that lifted all-evidence recall at 4k from 72.9% to 83.1% for the same ranking, but
-judged answer accuracy didn't change (64.3% vs 63.3%), so measure answers before adopting it
+ranking. On LongMemEval that lifted all-evidence recall at 4k from 72.9% to 83.1% for the same ranking.
+With Qwen3-4B-Instruct-2507 as both reader and judge, the difference in answer accuracy was not statistically
+significant (64.3% vs 63.3%), so measure answers before adopting it
 ([results](results/README.md)).
 On the default `mrb` command, `--recent-share` sets the recent-window fraction for built-in adapters such as
 `recent+bm25` and `recent+random`.
@@ -272,7 +273,7 @@ Keep the example pinned to `@v0.6.0` until the `v0.7.0` tag is published.
     budget: 4k
     baseline: retrieval-baseline.json
     max-drop: "0.02"
-    report: "true"               # optional: HTML audit of every miss, uploaded as an artifact
+    report: "true"               # optional: HTML audit with up to 25 example misses, uploaded as an artifact
 ```
 
 `scripts/bm25_rankings.py` is a 20-line example of the "your system" step; this repository's CI runs the
@@ -286,7 +287,7 @@ Action end to end with it.
 | `flush` | Dependency-free port of llama_index `Memory`'s queue logic. **Verified message-for-message against the real library** in CI (`tests/test_llamaindex.py`) |
 | `flush-10pct` | Same, with the flush size scaled to 10% of the history budget |
 | `recent+bm25` | Half the budget for recent messages, half for archived messages ranked by BM25 against the question |
-| `recent+random` | **Control**: same split, random archive messages. If your retriever doesn't beat this, the gain is budget, not retrieval |
+| `recent+random` | **Control** with the same recent-window split and randomly selected archive messages. The comparison with default `recent+bm25` also reflects packing differences because BM25 can bring a hit's reply partner and random packs messages individually. |
 
 ## How the measurements are checked
 
@@ -327,8 +328,8 @@ pytest
   `mrb check`. Use `mrb tune contexts` to export contexts at different hit caps and `mrb tune score` to compare
   externally judged answers. Reply pairing now requires an opposite-role neighbour. The
   [changelog](CHANGELOG.md) covers the new results and lists the corresponding commit IDs.
-- **0.6.0**: `mrb report`: one-page HTML retrieval audit (recall by budget and question type, every miss
-  labelled never retrieved / ranked too low / incomplete, fixes ranked by the measured split); the Action
+- **0.6.0**: `mrb report`: one-page HTML retrieval audit (recall by budget and question type, up to 25 example
+  misses, fixes ranked by the measured split); the Action
   uploads it as an artifact with `report: "true"`.
 - **0.5.0**: `mrb check` / `mrb export` and a GitHub Action that fail CI when retrieval recall regresses;
   `Rerank` (second-stage re-ranking of a retriever's top N, any scorer, cross-encoder helper); `QueryExpansion`
