@@ -263,10 +263,8 @@ Older baselines still load with a warning about missing comparison fields.
 
 As a GitHub Action (downloads and caches LongMemEval_s, writes the report to the job summary):
 
-Keep the example pinned to `@v0.6.0` until the `v0.7.0` tag is published.
-
 ```yaml
-- uses: Deepanjal-s/memory-recall-bench@v0.6.0
+- uses: Deepanjal-s/memory-recall-bench@v0.8.0
   with:
     rankings: rankings.json      # produced by your system in an earlier step
     limit: "60"
@@ -324,7 +322,9 @@ pytest
 
 ## Changelog
 
-- **0.7.0 (upcoming)** adds `--recent-share` and `--max-hits` to `mrb run` (also bare `mrb`), `mrb report`, and
+- **0.8.0**: `mrb tune score --html`; `mrb check` now fails on a missing or incompatible baseline; stricter
+  rankings validation; distractor and reader-size results.
+- **0.7.0** adds `--recent-share` and `--max-hits` to `mrb run` (also bare `mrb`), `mrb report`, and
   `mrb check`. Use `mrb tune contexts` to export contexts at different hit caps and `mrb tune score` to compare
   externally judged answers. Reply pairing now requires an opposite-role neighbour. The
   [changelog](CHANGELOG.md) covers the new results and lists the corresponding commit IDs.

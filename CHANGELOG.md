@@ -1,6 +1,15 @@
 # Changelog
 
-## 0.7.0 (upcoming)
+## 0.8.0
+
+- Added `mrb tune score --html`, a self-contained tuning report. (`19b8d3b`)
+- **Behaviour change:** `mrb check` now fails when the `--baseline` file is missing (unless `--write-baseline` is also given) or was made with different questions or packing settings. Older baselines load with a warning. (`50eb697`)
+- Rankings that are not lists of strings, or contain no known message id, are rejected; duplicate context ids are dropped; `--limit` must be positive. (`50eb697`)
+- Budget labels such as 999 tokens no longer show as `0k`; the GitHub Action runs the check even if the HTML report or its upload fails. (`6f13534`)
+- Added distractor and reader-size results. (`5d0e2ce`, `3d94598`)
+- Corrected the judge audit: the 50 answers were re-graded by an AI assistant, not by hand by the author. (`472ea4e`)
+
+## 0.7.0
 
 - Added `--recent-share` to `mrb run` (also bare `mrb`), `mrb check`, and `mrb report` to control how much of the context budget configurable adapters reserve for recent messages. The report suggests trying it when evidence ranks too low. (`82a46da`, `7c318c8`)
 - Added `--max-hits` to `mrb run`, `mrb check`, and `mrb report` to cap ranked hits. Reply partners and recent-window messages use no hit slots. (`8877ba8`)
