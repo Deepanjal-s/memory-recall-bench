@@ -297,3 +297,17 @@ def test_pairs_skip_a_same_role_neighbour():
         a.add(m)
     kept = a.context("zebra")
     assert "s2:0" in kept and "s1:1" not in kept
+
+
+def test_pairs_never_take_a_system_or_tool_partner():
+    from memory_recall_bench.adapters import RecentPlusBM25
+    from memory_recall_bench.types import Message
+    a = RecentPlusBM25(recent_share=0.0)
+    a.reset(100)
+    msgs = [Message("s1:0", "user", "zebra question", 10), Message("s1:1", "tool", "tool output", 10),
+            Message("s1:2", "system", "system note", 10), Message("s1:3", "assistant", "zebra answer", 10)]
+    for m in msgs:
+        a.add(m)
+    kept = a.context("zebra")
+    assert "s1:0" in kept and "s1:3" in kept
+    assert "s1:1" not in kept and "s1:2" not in kept

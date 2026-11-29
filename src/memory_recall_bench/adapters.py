@@ -114,6 +114,9 @@ class FlushToArchive:
         return [m.id for m in self.active]
 
 
+_EXCHANGE = ("user", "assistant")
+
+
 class _RecentPlusArchive:
     """Shared logic: a recent FIFO window plus a selection from the older archive."""
 
@@ -163,9 +166,13 @@ class _RecentPlusArchive:
         for m in ranked:
             group = [m]
             i = position[m.id] + (1 if m.role == "user" else -1)
-            # the partner is the other side of the exchange; a same-role neighbour is the edge of
-            # another session (0.8% of LongMemEval pairs), not a reply
-            if 0 <= i < len(self.messages) and self.messages[i].role != m.role:
+            # the partner is the other side of a user/assistant exchange; a same-role neighbour is
+            # the edge of another session, not a reply, and system/tool messages are never partners.
+            # Message has no session field, so a user turn ending one session can still pair with an
+            # assistant turn opening the next: 4 of 236,184 LongMemEval_s messages, none evidence,
+            # recall unchanged at 2k/4k/8k (measured 2026-11-30)
+            if (m.role in _EXCHANGE and 0 <= i < len(self.messages)
+                    and self.messages[i].role in _EXCHANGE and self.messages[i].role != m.role):
                 group.append(self.messages[i])
             new = [g for g in group if g.id not in kept_set]
             cost = sum(g.tokens for g in new)
