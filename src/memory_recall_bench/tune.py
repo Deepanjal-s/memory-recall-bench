@@ -4,6 +4,7 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import os
 from pathlib import Path
 
 from .adapters import BUILTIN
@@ -45,7 +46,8 @@ def _export(args, parser):
     by_id = {conv.id: {message.id: message for message in conv.messages} for conv in convs}
 
     print(f"{'arm':<36} {'mean messages':>13} {'mean tokens':>12} {'all-evidence recall':>20}")
-    with open(args.out, "w", encoding="utf-8") as out:
+    out_tmp, refs_path = f"{args.out}.tmp", f"{args.out}.refs.jsonl"
+    with open(out_tmp, "w", encoding="utf-8") as out:
         seen = set()
         for arm, make, budget, cap in arms:
             if arm in seen:
@@ -66,10 +68,14 @@ def _export(args, parser):
                 all_evidence += recalled_all
             n = len(convs)
             print(f"{arm:<36} {messages / n:13.1f} {tokens / n:12.1f} {all_evidence / n:20.1%}")
-    with open(f"{args.out}.refs.jsonl", "w", encoding="utf-8") as refs:
+    # both files are written to temp names first and swapped in only after both succeed, so a
+    # failed export never leaves new contexts next to stale judge references
+    with open(f"{refs_path}.tmp", "w", encoding="utf-8") as refs:
         for conv in convs:
             record = dict(qid=conv.id, question=conv.question, answer=conv.answer, kind=conv.kind)
             refs.write(json.dumps(record) + "\n")
+    os.replace(f"{refs_path}.tmp", refs_path)
+    os.replace(out_tmp, args.out)
     return 0
 
 

@@ -43,8 +43,9 @@ class FlushToArchive:
     history must start with a user message; and if that would leave nothing, the last
     complete user turn is restored. ``tests/test_llamaindex.py`` checks that this
     produces exactly the same context as the real library. One difference: when the
-    active history exceeds the full benchmark budget (a single message bigger than the
-    budget), scoring gets the newest suffix that fits instead of an over-budget context.
+    active history exceeds the full benchmark budget (possible because the queue limit is
+    ``ratio * budget`` and at least one complete user turn is kept), scoring gets the
+    newest suffix that fits instead of an over-budget context.
 
     ``flush_size=None`` reproduces ``Memory.from_defaults``: 3000 tokens, or
     ``int(0.7 * budget)`` when 3000 exceeds the budget. ``flush_fraction=0.1`` instead

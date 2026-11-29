@@ -165,3 +165,12 @@ def test_missing_answer_errors(judgments, capsys):
         main(judgments)
     assert exc.value.code == 2
     assert "missing answers" in capsys.readouterr().err
+
+
+def test_failed_export_keeps_old_contexts(tmp_path):
+    output = tmp_path / "contexts.jsonl"
+    output.write_text("old\n", encoding="utf-8")
+    (tmp_path / "contexts.jsonl.refs.jsonl").mkdir()  # references cannot be written
+    with pytest.raises(SystemExit):  # the CLI reports the OSError and exits 2
+        main(["tune", "contexts", "--max-hits", "all", "--out", str(output)])
+    assert output.read_text(encoding="utf-8") == "old\n"

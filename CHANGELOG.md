@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- Offline quickstart (`examples/quickstart_offline.sh` / `.ps1`): synthetic export, BM25 ranking, `mrb check`, `mrb report`, no downloads. (`3b5b0d5`)
+- `mrb tune contexts` writes judge references (`qid`, `question`, `answer`, `kind`) to `<out>.refs.jsonl`; reader contexts never contain the reference answer. (`2595377`)
+
+### Changed
+- Reply pairing only pairs user and assistant turns; system and tool messages can still be retrieved on their own. A pair can still cross a session boundary (4 of 236,184 LongMemEval_s messages; BM25 recall unchanged). (`c8b4275`)
+- The retrieval audit replays the packer's decisions and adds a **skipped by packing** cause; "ranked too low" counts from earlier versions can differ on rerun. Recall is unaffected. (`dacc35b`)
+- `mrb report` and the LongMemEval loader reject limits below 1; `mrb tune` rejects finite `--max-hits` for adapters that ignore it. (`dacc35b`)
+
+### Fixed
+- `flush` returns the newest messages that fit when its queue exceeds the benchmark budget, instead of aborting a strict run. (`dacc35b`)
+- A failed `mrb tune contexts` export no longer leaves new contexts next to stale judge references.
+
 ## 0.8.0
 
 - Added `mrb tune score --html`, a self-contained tuning report. (`19b8d3b`)

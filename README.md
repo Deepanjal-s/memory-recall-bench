@@ -226,8 +226,8 @@ mrb tune score --contexts contexts.jsonl --answers judgments.jsonl
 
 The export sweeps `3,5,10,20,all` ranked hits at an 8,000-token budget by default.
 Use `--max-hits` and `--budgets` to change the sweep. `all` packs as many ranked hits
-as fit under the budget. Adapters without ranked hit caps produce the same context
-at every cap for a given budget.
+as fit under the budget. Adapters without ranked hit caps (`fifo`, `flush`) need
+`--max-hits all`; a finite cap for them is rejected because it would not be applied.
 
 Give the reader the context and question from `contexts.jsonl`. The companion
 file `contexts.jsonl.refs.jsonl` (`<out>.refs.jsonl`) contains one row per question
@@ -258,10 +258,13 @@ mrb report --data longmemeval_s.json --rankings rankings.json --name "our search
 
 The HTML page shows recall at each budget, recall per question type, and up to 25 example misses at the focus
 budget (`--focus 4k`). The report JSON contains the full list. Miss diagnostics include
-**never retrieved** (no needed session anywhere in the ranking: a first-stage recall problem), **ranked too
-low** (found, but below what fits: a precision problem), and **incomplete** (some needed sessions in, others
-out). Fixes are suggested in order of the measured split. On ai-chat-memory's BM25 search, 153 of 188 misses
-at 4k were "ranked too low", which is what pointed to a re-ranker.
+**never retrieved** (no needed message among the ranked candidates or their reply partners that packing
+considered: a first-stage recall problem), **ranked too low** (considered, but earlier hits used the space it
+needed: a precision problem), **skipped by packing** (considered, but its exchange is bigger than the whole
+archive budget, or the `--max-hits` cap was already reached), and **incomplete** (some needed sessions in, others
+out). The diagnosis replays the packer's actual decisions. Fixes are suggested in order of the measured split.
+On ai-chat-memory's BM25 search, 153 of 188 misses at 4k were "ranked too low" (counted with the 0.8.0
+classifier, which did not yet separate "skipped by packing"), which is what pointed to a re-ranker.
 
 By default half of each budget holds the most recent messages (`--recent-share 0.5`). If your app sends the
 live conversation separately, pass `--recent-share 0` (also on `mrb check`) so the whole budget goes to your
@@ -332,7 +335,7 @@ Action end to end with it.
 | Adapter | Behaviour |
 |---|---|
 | `fifo` | Most recent messages that fit |
-| `flush` | Dependency-free port of llama_index `Memory`'s queue logic. **Verified message-for-message against the real library** in CI (`tests/test_llamaindex.py`) |
+| `flush` | Dependency-free port of llama_index `Memory`'s queue logic. **Verified message-for-message against the real library** in CI (`tests/test_llamaindex.py`). Exception: if the queue the library would keep exceeds the benchmark budget, the benchmark scores the newest messages that fit instead of aborting |
 | `flush-10pct` | Same, with the flush size scaled to 10% of the history budget |
 | `recent+bm25` | Half the budget for recent messages, half for archived messages ranked by BM25 against the question |
 | `recent+random` | **Control** with the same recent-window split and randomly selected archive messages. The comparison with default `recent+bm25` also reflects packing differences because BM25 can bring a hit's reply partner and random packs messages individually. |
