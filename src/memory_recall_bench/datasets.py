@@ -16,6 +16,8 @@ def load_longmemeval(path: str | Path, count_tokens: TokenCounter = approx_token
     Questions with no marked turn (e.g. abstention questions) are skipped. Evidence is
     grouped by session: a multi-session question needs evidence from every answer session.
     """
+    if limit is not None and limit < 1:
+        raise ValueError("limit must be at least 1")
     data = json.loads(Path(path).read_text(encoding="utf-8"))
     out: list[Conversation] = []
     for q in data:
@@ -35,7 +37,7 @@ def load_longmemeval(path: str | Path, count_tokens: TokenCounter = approx_token
             evidence_ids=frozenset(evidence), kind=q.get("question_type", "unknown"),
             evidence_groups=tuple(frozenset(g) for g in groups.values()),
         ))
-        if limit and len(out) >= limit:
+        if limit is not None and len(out) >= limit:
             break
     return out
 

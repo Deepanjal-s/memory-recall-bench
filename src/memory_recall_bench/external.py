@@ -68,3 +68,12 @@ class RankedFromFile(RankedRetriever):
         ranking = self._by_key[(self.messages[0].id, query)]
         by_id = {m.id: m for m in archive}
         return [by_id[i] for i in ranking if i in by_id]
+
+    def audit_context(self, query: str) -> tuple[list[str], list[tuple[str, list[str], bool]]]:
+        """Replay paired packing and return its context and rejected candidates."""
+        if not self.pair:
+            raise ValueError("audit_context requires paired packing")
+        window, archive, used = self._split()
+        skipped: list[tuple[str, list[str], bool]] = []
+        kept = self._fill_pairs(self.rank(query, archive), window, used, self.max_hits, skipped=skipped)
+        return kept, skipped

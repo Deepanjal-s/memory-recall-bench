@@ -10,10 +10,32 @@ from memory_recall_bench.cli import main
 from memory_recall_bench.adapters import RankedRetriever
 from memory_recall_bench.external import RankedFromFile
 from memory_recall_bench.runner import replay
-from memory_recall_bench.types import Message
+from memory_recall_bench.types import Conversation, Message
 
 CONVS = synthetic(n=24, turns=150, seed=1)
 BUDGETS = [500, 2000, 6000]
+
+
+def test_flush_keeps_oversized_turn_in_queue_but_within_scoring_budget():
+    messages = [Message("u", "user", "large question", 11),
+                Message("a", "assistant", "short reply", 1)]
+    conv = Conversation("c", messages, "q?", "a", frozenset({"a"}))
+    adapter = FlushToArchive()
+    adapter.reset(10)
+    adapter.add(messages[0])
+    assert list(adapter.context("q?")) == []
+    adapter.add(messages[1])
+    assert adapter.active == messages
+    result = run([FlushToArchive], [conv], [10])[0]
+    assert result.recalled and result.context_tokens == 1
+
+
+@pytest.mark.parametrize("limit", [0, -1])
+def test_longmemeval_rejects_nonpositive_limit(tmp_path, limit):
+    data = tmp_path / "dataset.json"
+    data.write_text("[]")
+    with pytest.raises(ValueError, match="limit must be"):
+        load_longmemeval(data, limit=limit)
 
 
 @pytest.mark.parametrize(("pair", "max_hits", "expected"), [

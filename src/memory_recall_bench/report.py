@@ -3,12 +3,12 @@
     mrb report --data longmemeval_s.json --rankings rankings.json --name "our search" --out report.html
 
 It replays the rankings through the benchmark's budget rules at several budgets, then diagnoses every question
-that misses evidence at the focus budget (default 4k), using where the missing evidence sits in *your* ranking:
+that misses evidence at the focus budget (default 4k), using the ranked hits and their packing decisions:
 
-- **never retrieved**: no message from a needed session appears anywhere in the ranking. A recall problem: the
+- **never retrieved**: no ranked hit or its reply partner contains the missing evidence. A recall problem: the
   first stage doesn't find it (hybrid search, embeddings, chunking, query rewriting help).
-- **ranked too low**: the evidence is in the ranking but below what fits the budget. A precision problem
-  (a re-ranker or better scoring helps; a bigger budget also does, but costs answer quality).
+- **ranked too low**: earlier ranked hits consumed the space needed to fit the evidence.
+- **skipped by packing**: the candidate group exceeded the available archive budget or the hit cap was reached.
 - **incomplete**: some needed sessions made it in and others didn't (typical for multi-session questions).
 """
 from __future__ import annotations
@@ -20,24 +20,28 @@ from collections import Counter
 from pathlib import Path
 
 from .check import _budget, _load
-from .cli import format_budget, max_hits_arg, recent_share_arg
+from .cli import format_budget, max_hits_arg, positive_int_arg, recent_share_arg
 from .external import RankedFromFile
 from .runner import run
 
-NEVER, LOW = "never retrieved", "ranked too low"
+NEVER, LOW, SKIPPED = "never retrieved", "ranked too low", "skipped by packing"
 
 
-def diagnose(conv, ranking: list[str], kept: set[str]) -> dict:
-    """Why `conv` misses evidence. `ranking` is the system's raw order, `kept` the ids that fit the budget."""
-    pos = {mid: i for i, mid in enumerate(ranking)}
+def diagnose(conv, ranking: list[str], kept: set[str],
+             skipped: list[tuple[str, list[str], bool]]) -> dict:
+    """Use the highest-ranked rejected candidate for each missing evidence group."""
+    pos = {mid: i for i, mid in reversed(list(enumerate(ranking, start=1)))}
+    rejected = {}
+    for hit, ids, displaced in skipped:
+        for mid in ids:
+            rejected.setdefault(mid, (pos[hit], LOW if displaced else SKIPPED))
     groups = []
     for g in conv.evidence_groups:
         if g & kept:
             groups.append({"status": "kept"})
             continue
-        ranks = sorted(pos[m] for m in g if m in pos)
-        groups.append({"status": LOW if ranks else NEVER, "best_rank": ranks[0] + 1 if ranks else None,
-                       "ids": sorted(g)})
+        rank, status = min((rejected[m] for m in g if m in rejected), default=(None, NEVER))
+        groups.append({"status": status, "best_rank": rank, "ids": sorted(g)})
     missing = [g for g in groups if g["status"] != "kept"]
     causes = {g["status"] for g in missing}
     cause = causes.pop() if len(causes) == 1 else "mixed"
@@ -70,8 +74,8 @@ def build(convs, rankings_path: str, budgets: list[int], focus: int, name: str =
         a.reset(focus)
         for m in c.messages:
             a.add(m)
-        kept = set(a.context(c.question))
-        d = diagnose(c, rankings.get(c.id, []), kept)
+        kept, skipped = a.audit_context(c.question)
+        d = diagnose(c, rankings[c.id], set(kept), skipped)
         by_id = {m.id: m for m in c.messages}
         first_missing = next(g for g in d["groups"] if g["status"] != "kept")
         sample = by_id[first_missing["ids"][0]].content if first_missing.get("ids") else ""
@@ -92,13 +96,14 @@ def fixes(causes: Counter, n_miss: int, n_incomplete: int, recent_share: float =
         return ["No misses at this budget. Add harder questions (multi-session, temporal) before optimising."]
     out = []
     share = lambda k: causes.get(k, 0) / n_miss
-    low_reason = ("the evidence was found but didn't fit" if max_hits is None else
-                  "the evidence was found but packing skipped it under the token budget or hit cap")
     items = [
-        (share(LOW), f"{share(LOW):.0%} of misses are **ranked too low**: {low_reason}. "
+        (share(LOW), f"{share(LOW):.0%} of misses are **ranked too low**: earlier hits used the available space. "
                      "Add a cross-encoder re-ranker over the top 50-100 candidates (in memory-recall-bench's own LongMemEval run it lifted all-evidence "
                      "recall at 4k from 63% to 71%). Prefer this over a bigger budget: more context can lower "
                      "answer accuracy."),
+        (share(SKIPPED), f"{share(SKIPPED):.0%} of misses were **skipped by packing**. "
+                         "Check whether the message and its reply fit in the archive budget."
+                         + (" Check how often the hit cap is reached." if max_hits is not None else "")),
         (share(NEVER), f"{share(NEVER):.0%} of misses are **never retrieved**: the first stage never finds the "
                        "evidence. Add the missing signal: BM25 if you only use embeddings, embeddings if you only "
                        "use keywords (fused with RRF), and check chunk size against your embedding model's limit."),
@@ -106,15 +111,16 @@ def fixes(causes: Counter, n_miss: int, n_incomplete: int, recent_share: float =
                                 "in, others out). Typical of questions that combine facts across conversations; a "
                                 "re-ranker helps most here, query expansion a little."),
     ]
-    for _, text in sorted(items, key=lambda x: -x[0]):
-        out.append(text)
-    if recent_share > 0 and (share(LOW) > 0 or causes.get("mixed")):
+    for fraction, text in sorted(items, key=lambda x: -x[0]):
+        if fraction:
+            out.append(text)
+    if recent_share > 0 and (share(LOW) > 0 or share(SKIPPED) > 0 or causes.get("mixed")):
         out.append(f"{recent_share:.0%} of the budget goes to the most recent messages, so ranked evidence competes "
                    "for the rest. If your app sends the live conversation separately, rerun with --recent-share 0: "
                    "on LongMemEval that lifted all-evidence recall at 4k from 72.9% to 83.1% with the same "
                    "ranking, though answer accuracy didn't change, so check answers too.")
     if causes.get("mixed"):
-        out.append(f"{causes['mixed']} misses have mixed causes (one session never found, another ranked too low).")
+        out.append(f"{causes['mixed']} misses have different causes across missing sessions.")
     return out
 
 
@@ -153,7 +159,7 @@ def to_html(rep: dict, max_examples: int = 25) -> str:
     fixes = "".join(f"<li>{e(f).replace('**', '')}</li>" for f in rep["fixes"])
     ex = []
     for m in sorted(rep["misses"], key=lambda m: (m["cause"] != LOW, m["kind"]))[:max_examples]:
-        ranks = ", ".join(f"rank {g['best_rank']}" if g.get("best_rank") else "not in ranking"
+        ranks = ", ".join(f"{g['status']} (hit rank {g['best_rank']})" if g.get("best_rank") else g["status"]
                           for g in m["groups"] if g["status"] != "kept")
         ex.append(f"<details><summary><b>{e(m['cause'])}</b> · {e(m['kind'])} · {e(m['question'])}</summary>"
                   f"<p><b>Expected answer:</b> {e(m['answer'])}</p>"
@@ -171,7 +177,7 @@ def to_html(rep: dict, max_examples: int = 25) -> str:
 <h2>Why questions miss ({n_miss} at {focus_label})</h2><table><tr><th>cause</th><th>questions</th><th>share</th></tr>{causes}</table>
 <h2>Suggested fixes, largest first</h2><ol>{fixes}</ol>
 <h2>Examples ({min(n_miss, max_examples)} of {n_miss})</h2>{''.join(ex)}
-<p class="mut">“Ranked too low” uses the position of the best missing evidence message in your ranking. Recall is
+<p class="mut">Hit rank is the position in your ranking of the candidate that carried the missing evidence. Recall is
 necessary but not sufficient: check answer accuracy too (see the benchmark's results page).</p>"""
     return _html_page(f"Retrieval audit: {rep['name']}", body)
 
@@ -235,7 +241,7 @@ def tune_to_html(result: dict, contexts_path: str, answers_path: str) -> str:
 def report_main(argv: list[str]) -> int:
     p = argparse.ArgumentParser(prog="mrb report", description="Write an HTML retrieval audit from your rankings.")
     p.add_argument("--data", help="LongMemEval JSON file. Omit to use the built-in synthetic set.")
-    p.add_argument("--limit", type=int)
+    p.add_argument("--limit", type=positive_int_arg)
     p.add_argument("--rankings", required=True, help="{conversation id: [message ids, best first]}")
     p.add_argument("--name", default="your system")
     p.add_argument("--budgets", default="2k,4k,8k,16k")

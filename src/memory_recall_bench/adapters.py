@@ -42,7 +42,9 @@ class FlushToArchive:
     least ``flush_size`` tokens; at least one message is always kept; the remaining
     history must start with a user message; and if that would leave nothing, the last
     complete user turn is restored. ``tests/test_llamaindex.py`` checks that this
-    produces exactly the same context as the real library.
+    produces exactly the same context as the real library. One difference: when the
+    active history exceeds the full benchmark budget (a single message bigger than the
+    budget), scoring gets the newest suffix that fits instead of an over-budget context.
 
     ``flush_size=None`` reproduces ``Memory.from_defaults``: 3000 tokens, or
     ``int(0.7 * budget)`` when 3000 exceeds the budget. ``flush_fraction=0.1`` instead
@@ -54,6 +56,7 @@ class FlushToArchive:
         self.name = "flush" if flush_fraction is None else f"flush-{int(flush_fraction * 100)}pct"
 
     def reset(self, budget_tokens: int) -> None:
+        self.budget = budget_tokens
         self.limit = budget_tokens * self.ratio
         if self.flush_fraction is not None:
             size = max(1, int(self.limit * self.flush_fraction))
@@ -111,6 +114,11 @@ class FlushToArchive:
         self.active = queue[archived:]
 
     def context(self, query: str) -> Sequence[str]:
+        used = 0
+        for i in range(len(self.active) - 1, -1, -1):
+            used += self.active[i].tokens
+            if used > self.budget:
+                return [m.id for m in self.active[i + 1:]]
         return [m.id for m in self.active]
 
 
@@ -155,13 +163,16 @@ class _RecentPlusArchive:
         return kept
 
     def _fill_pairs(self, ranked: list[Message], window: list[Message], used: int,
-                    max_hits: int | None = None) -> list[str]:
+                    max_hits: int | None = None, *,
+                    skipped: list[tuple[str, list[str], bool]] | None = None) -> list[str]:
         """Like _fill, but each hit brings its reply partner (user -> next message,
         assistant -> previous) so retrieved exchanges stay readable. Groups that don't
-        fit are skipped."""
+        fit are skipped. The optional trace records the hit, its omitted group
+        members, and whether earlier ranked hits used the space it needed."""
         position = {m.id: i for i, m in enumerate(self.messages)}
         kept = [m.id for m in window]
         kept_set = set(kept)
+        archive_budget = self.budget - used
         hits = 0
         for m in ranked:
             group = [m]
@@ -176,14 +187,20 @@ class _RecentPlusArchive:
                 group.append(self.messages[i])
             new = [g for g in group if g.id not in kept_set]
             cost = sum(g.tokens for g in new)
-            if not new or used + cost > self.budget:
+            if not new:
+                continue
+            cap_reached = hits == max_hits
+            if cap_reached or used + cost > self.budget:
+                if skipped is not None:
+                    displaced = not cap_reached and cost <= archive_budget
+                    skipped.append((m.id, [g.id for g in new], displaced))
                 continue
             for g in new:
                 kept.append(g.id)
                 kept_set.add(g.id)
             used += cost
             hits += 1
-            if hits == max_hits:
+            if hits == max_hits and skipped is None:
                 break
         return kept
 

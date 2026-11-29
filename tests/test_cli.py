@@ -43,6 +43,7 @@ def test_max_hits_rejects_invalid_values(args, hits, capsys):
 @pytest.mark.parametrize("limit", ["0", "-1"])
 @pytest.mark.parametrize("args", [
     [], ["run"], ["export", "--out", "unused.jsonl"], ["check", "--adapter", "recent+bm25"],
+    ["report", "--rankings", "unused.json"], ["tune", "contexts", "--out", "unused.jsonl"],
 ])
 def test_limit_rejects_nonpositive_values(args, limit, capsys):
     with pytest.raises(SystemExit) as exc:

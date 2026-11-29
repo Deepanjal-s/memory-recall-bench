@@ -6,7 +6,8 @@ import json
 import math
 from pathlib import Path
 
-from .cli import _budgets, adapter_factories, add_run_options, load_conversations, max_hits_arg
+from .adapters import BUILTIN
+from .cli import _budgets, adapter_factories, add_run_options, load_conversations, max_hits_arg, supports_max_hits
 from .report import tune_to_html
 from .runner import replay
 
@@ -16,16 +17,25 @@ def _caps(text):
                               for cap in text.split(",")))
 
 
+def _validate_cap(adapter, cap):
+    if cap not in (None, "all") and adapter in BUILTIN and not supports_max_hits(BUILTIN[adapter]):
+        raise ValueError(f"{adapter} does not support finite --max-hits; use --max-hits all")
+
+
 def _export(args, parser):
     if args.recent_share is None:  # the precision result was measured with no recent window (results/README.md)
         args.recent_share = 0.0
     budgets = list(dict.fromkeys(_budgets(args.budgets)))
     if any(budget <= 0 for budget in budgets):
         raise ValueError("budgets must be positive")
+    names = args.adapters.split(",")
+    for name in names:
+        for cap in args.max_hits:
+            _validate_cap(name, cap)
     arms = []
     for cap in args.max_hits:
         factories, _ = adapter_factories(parser, args.adapters, args.recent_share, cap, sweeping=True)
-        for name, make in zip(args.adapters.split(","), factories):
+        for name, make in zip(names, factories):
             for budget in budgets:
                 label = f"{name}:{budget}:{cap if cap is not None else 'all'}"
                 arms.append((label, make, budget, cap))
@@ -125,6 +135,9 @@ def score(contexts_path, answers_path, baseline=None, tolerance=1.0):
             raise ValueError(f"arm {arm!r} must have a positive budget")
         if any(row.get("max_hits") != cap or row.get("budget") != budget for row in rows.values()):
             raise ValueError(f"arm {arm!r} has inconsistent max_hits or budget")
+        adapter, sep, suffix = arm.partition(":")
+        if sep and suffix == f"{budget}:{cap}":
+            _validate_cap(adapter, cap)
         complete = [qid for qid, row in rows.items() if row["recalled_all"]]
         correct = sum(answers[qid, arm]["correct"] for qid in rows)
         ids = [row.get("ids") for row in rows.values()]

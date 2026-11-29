@@ -41,6 +41,30 @@ def test_contexts_default_sweep(tmp_path):
     ]
 
 
+@pytest.mark.parametrize("adapters", ["fifo", "recent+bm25,fifo"])
+def test_contexts_reject_finite_caps_for_unsupported_adapters(tmp_path, capsys, adapters):
+    output = tmp_path / "contexts.jsonl"
+    args = ["tune", "contexts", "--adapters", adapters, "--limit", "1", "--out", str(output)]
+    with pytest.raises(SystemExit) as exc:
+        main([*args, "--max-hits", "3,all"])
+    assert exc.value.code == 2
+    assert "fifo does not support finite --max-hits" in capsys.readouterr().err
+    assert not output.exists()
+    assert main([*args, "--max-hits", "all"]) == 0
+
+
+def test_score_rejects_legacy_label_for_unsupported_cap(tmp_path, capsys):
+    contexts, answers = tmp_path / "contexts.jsonl", tmp_path / "answers.jsonl"
+    key = dict(qid="q", arm="fifo:8000:3")
+    contexts.write_text(json.dumps(dict(key, budget=8000, max_hits=3, recalled=True,
+                                        recalled_all=True)) + "\n")
+    answers.write_text(json.dumps(dict(key, correct=True)) + "\n")
+    with pytest.raises(SystemExit) as exc:
+        main(["tune", "score", "--contexts", str(contexts), "--answers", str(answers)])
+    assert exc.value.code == 2
+    assert "fifo does not support finite --max-hits" in capsys.readouterr().err
+
+
 def test_contexts_export_judge_references(tmp_path, monkeypatch):
     convs = synthetic(n=2)
     for conv in convs:

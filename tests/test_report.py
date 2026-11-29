@@ -17,13 +17,13 @@ def _conv():
 def test_diagnose_causes():
     c = _conv()
     # m1 kept, m4 ranked but cut off -> incomplete + ranked too low
-    d = diagnose(c, ["m1", "m0", "m4"], kept={"m1", "m0"})
+    d = diagnose(c, ["m1", "m0", "m4"], kept={"m1", "m0"}, skipped=[("m4", ["m4"], True)])
     assert d["cause"] == LOW and d["incomplete"] and d["groups"][1]["best_rank"] == 3
     # neither group in ranking -> never retrieved, not incomplete
-    d = diagnose(c, ["m0", "m2"], kept={"m0"})
+    d = diagnose(c, ["m0", "m2"], kept={"m0"}, skipped=[])
     assert d["cause"] == NEVER and not d["incomplete"] and d["n_missing"] == 2
     # one never retrieved, one ranked too low -> mixed
-    assert diagnose(c, ["m0", "m4"], kept={"m0"})["cause"] == "mixed"
+    assert diagnose(c, ["m0", "m4"], kept={"m0"}, skipped=[("m4", ["m4"], True)])["cause"] == "mixed"
 
 
 def _rankings(convs, path, evidence_last=True):
@@ -47,6 +47,25 @@ def test_build_counts_add_up(tmp_path):
     assert best["curve"][1000]["all"] >= rep["curve"][1000]["all"]
     page = to_html(rep)
     assert page.startswith("<!doctype html>") and "Retrieval audit: worst" in page
+
+
+@pytest.mark.parametrize(("evidence", "ranking", "cap", "cause", "rank"), [
+    ("u", ["u"], None, "skipped by packing", 1),
+    ("a", ["u"], None, "skipped by packing", 1),
+    ("v", ["w", "v"], None, "ranked too low", 2),
+    ("v", ["w", "v"], 1, "skipped by packing", 2),
+    ("v", ["w"], None, "never retrieved", None),
+])
+def test_audit_uses_packing_decisions(tmp_path, evidence, ranking, cap, cause, rank):
+    messages = [Message("u", "user", "question", 7), Message("a", "assistant", "reply", 7),
+                Message("v", "user", "other question", 4), Message("w", "user", "filler", 7)]
+    conv = Conversation("c", messages, "q?", "a", frozenset({evidence}))
+    path = tmp_path / "ranking.json"
+    path.write_text(json.dumps({"c": ranking}))
+    rep = build([conv], str(path), [10], 10, recent_share=0, max_hits=cap)
+    assert rep["causes"] == {cause: 1}
+    assert rep["misses"][0]["groups"][0]["best_rank"] == rank
+    assert cause in to_html(rep)
 
 
 def test_cli_writes_report(tmp_path, capsys):
