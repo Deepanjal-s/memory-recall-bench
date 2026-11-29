@@ -28,6 +28,41 @@ recent+random         4% [0%-10%]       4% [0%-10%]     58% [44%-72%]
 The two dev runs use different seeds and packing for the random control and report different random scores at 8k.
 That split has only `single-session-user` questions, which flatter keyword retrieval; see Limitations.)*
 
+## Offline quickstart (2 minutes)
+
+From the repository root, run either script with Python 3.10 or newer. The scripts use the local source and built-in
+synthetic data, so no installation, dataset downloads, or optional dependencies are needed.
+
+```bash
+bash examples/quickstart_offline.sh
+```
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File examples/quickstart_offline.ps1
+```
+
+The scripts run `mrb export`, the [BM25 example ranker](scripts/bm25_rankings.py), `mrb check`, and `mrb report`.
+They write `conversations.jsonl`, `rankings.json`, and `retrieval-report.html` in the current directory.
+
+To check your integration, rank the exported conversations with your retriever and use its `rankings.json` for the
+check and report commands in the script. The JSON object needs a key for each exported conversation ID. Each value is
+a list of message ID strings, best first. An empty list is valid. A nonempty list must contain at least one known
+message ID from that conversation. One entry looks like this:
+
+```json
+{"syn-0": ["c0:0"]}
+```
+
+```text
+wrote 5 conversations to conversations.jsonl
+ranked 5 conversations
+**Retrieval check**: recalled at 4000 tokens, 5 questions: **100.0%**
+- floor 80.0%: pass
+BM25: all-evidence recall 100.0% at 4000 tokens; 0 misses {}; report written to retrieval-report.html
+```
+
+Open `retrieval-report.html` in a browser to inspect the results.
+
 ## Results on the full benchmark
 
 Results from memory-recall-bench 0.3.0 on all 479 labelled LongMemEval_s questions (~115k tokens of history each), at a 16k budget:
