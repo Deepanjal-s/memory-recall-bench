@@ -30,8 +30,9 @@ answer session is in context (what a multi-session question actually needs).
 
 ## What it shows
 
-1. Recency-only memory (FIFO, flush) fails most questions at realistic budgets; the random control matches FIFO, so
-   retrieval, not budget, is what helps.
+1. Recency-only memory (FIFO, flush) fails most questions at realistic budgets. The random control is close to
+   FIFO at 4k and 16k and has higher all-evidence recall at 64k (42% vs 35%). BM25 has higher recall than both
+   across the tested budgets.
 2. llama_index's default `Memory` does worse than plain FIFO at every budget, because the 3000-token flush keeps the history underfilled.
 3. **Keyword retrieval breaks on two kinds of question:** preferences ("recommend me…" rarely shares words with where the
    preference was stated) and multi-session questions that need *several* facts. These are the next targets
@@ -351,7 +352,8 @@ ranking of the summaries (reciprocal rank fusion). 59 questions with every sessi
 | + sessions, weight 2 | 59.3 | 79.7 | 30.5 | 61.0 |
 | + sessions, only re-order BM25 hits (best of 6) | 61.0 | 89.8 | 33.9 | 72.9 |
 
-The plain wrapper is worse at every weight; the best variant is within noise (±12 points at n=59). The reason is
+The plain wrapper has lower recall than BM25 at every weight. In this 59-question run, the re-ordering
+variant shown leads the table on 16k all-evidence recall, with a gain within the noise (±12 points at n=59). The reason is
 visible one level down. Rank of the first answer session among ~47:
 
 | Sessions ranked by | top 1 | top 5 | top 10 |
@@ -504,10 +506,12 @@ Answer accuracy (judged):
 What it shows:
 
 - **Re-ranking is the first change that moves recall a lot at small budgets.** +7.8 points at 2k and +8.4
-  at 4k; multi-session all-evidence at 4k goes from 36.0 to 46.4. Plain replacement beats RRF fusion at
-  every budget: the cross-encoder's order is better than the hybrid's, so mixing the hybrid back in dilutes it.
-- **This time some of the recall turns into accuracy.** Re-ranked 8k (64.9) is the best configuration in
-  this benchmark so far: better than the old best, recent+hybrid at 4k (63 fixed / 35 broken, p≈0.006),
+  at 4k; multi-session all-evidence at 4k goes from 36.0 to 46.4. Plain replacement has higher observed all-evidence
+  recall than RRF fusion at every tested budget. At 16k, the replacement gain over the hybrid has unadjusted
+  p=0.035 and does not survive correction across budgets.
+- **Plain replacement at 8k has the highest observed judged answer accuracy in this re-ranking run (64.9).**
+  At 4k, fusion has higher observed judged accuracy than replacement (62.8 vs 62.2). The 8k replacement arm
+  scores higher than recent+hybrid at 4k (63 fixed / 35 broken, p≈0.006),
   and better than recent+hybrid at 16k (59 / 30, p≈0.003). Single-budget gains over the hybrid are
   +3 points and borderline (p 0.03–0.11).
 - **The penalty for extra context is still there.** Accuracy when all evidence is present falls from 76.9 at 4k
@@ -536,15 +540,11 @@ judged by the same Qwen3-4B judge.
   Those rows are excluded; no 16k number is reported for the 8B.
 
 **Judge audit (prompted by the failed run).** The judge answered "yes" to 204 of the 479 literal `[OOM]`
-responses (109 of 132 temporal-reasoning questions), so a junk response string can fool it. To check that
-this doesn't affect the real results, an AI assistant (Claude), not a person, re-graded a random sample of
-50 judged answers from the 4B run
-(recent+hybrid at 4k, preference questions excluded) against the gold answers. It agreed with the judge on
-47–48 of 50 (about 95%): one off-by-one day count wrongly marked wrong, one partial job title wrongly
+responses (109 of 132 temporal-reasoning questions), so a junk response string can fool it. Claude re-graded answers against the gold answers and agreed
+with 47–48 of 50 randomly sampled verdicts (about 95%) from one 4B run arm (recent+hybrid at 4k,
+preference questions excluded): one off-by-one day count wrongly marked wrong, one partial job title wrongly
 marked right, one borderline case. On real refusals ("not mentioned"), the judge says yes about 10% of the
-time, mostly where the refusal still contains part of the answer. The published accuracy numbers stand
-with roughly ±2–3 points of judge noise. Paired comparisons are less affected, because both arms share it. No human audit of the
-judge has been done. (Corrected 29 Nov 2026: an earlier version said the grading was done by hand by the author.)
+time, mostly where the refusal still contains part of the answer. No human audit of the judge has been done. (Corrected 29 Nov 2026: an earlier version said the grading was done by hand by the author.)
 Future kernels drop non-answers like `[OOM]` before judging. Lab repo `kaggle/stronger-reader/`:
 `build_kernel.py` (kernel `lme-stronger-reader`, private), `score_compare.py`.
 
@@ -564,18 +564,18 @@ B=3), same Qwen3-4B-Instruct-2507 reader and judge, reply pairs kept. The top-k 
 | control: standard packing, recent_share=0.5, 4k | 17.9 | 72.9 | 64.1 | 51/41, p=0.35 |
 
 - **Accuracy falls as hits are added** (66.2 → 65.1 → 63.0 → 62.0) while recall rises (77.2 → 87.5). Top-5 is
-  the best accuracy measured in this repo so far (previous best: re-ranked hybrid at 8k, 64.9).
-- Top-5 vs the matched full-8k context is the one comparison that clears p<0.05 (p=0.040). It is one of four
-  comparisons against that arm, so read it as good evidence of direction, not a proven effect size. Top-5 vs
-  the 4k control: 38/28, p=0.27.
+  the arm with the highest observed judged answer accuracy in this fixed-cap sweep.
+- The exploratory top-5 comparison against the matched full-8k context (66.2 vs 62.0) had unadjusted
+  p=0.040 and was not significant after correction for the four comparisons in this sweep. Against the
+  4k control, top-5 had 38 fixed / 28 broken (p=0.27).
 - **Where the gain shows up: questions where both contexts already hold the evidence.** On the 370 questions
   where *both* the top-5 and the full-8k contexts hold all evidence, top-5 answers 78.1% vs 72.4% (41 fixed /
   20 broken, p=0.010). Of the 86 questions where the two arms disagree, 61 have all evidence in both contexts;
   only 9 of the 33 top-5 losses are questions where top-5 dropped evidence that the full context kept. This
   is a post-hoc split (conditioned on annotated-evidence recall in both arms), so it breaks down the 53/33
   result rather than adding an independent test. It does not isolate a cause; see the distractor test below. Script: lab `kaggle/precision-packing/mechanism.py`.
-- **Per-kind k doesn't pay (checked offline).** Top-5 is best or tied on every question kind except
-  multi-session, where top-10 scores 47.2 vs 44.0 (11 fixed / 7 broken, p=0.48). Even an oracle that knew
+- **Per-kind k doesn't pay (checked offline).** Top-5 has the highest or tied highest observed judged accuracy by question kind in
+  the fixed-cap sweep except for multi-session, where top-10 scores 47.2 vs 44.0 (11 fixed / 7 broken, p=0.48). Even an oracle that knew
   each question's kind and used top-10 only for multi-session would reach 67.0 vs 66.2. Not pursued.
 - **Adaptive cut (kernel `lme-precision-packing-adaptive`, same ranking, reader, judge, 8k cap, no recent
   window).** Instead of a fixed k, keep every hit whose score (re-ranker logit + user prior) is within d of the
@@ -590,7 +590,7 @@ B=3), same Qwen3-4B-Instruct-2507 reader and judge, reply pairs kept. The top-k 
   | cut d=4 | 6.2 / 4 | 62.8 | 61.4 | 24/47, p=0.009 | 54/57, p=0.85 |
   | top 3 | 5.3 / 6 | 67.0 | 62.4 | 21/39, p=0.027 | 57/55, p=0.92 |
 
-  Cut d=6 is the highest accuracy observed in this repo; against the full 8k context it gives p=0.002
+  Cut d=6 has the highest observed judged answer accuracy in the adaptive-cut run. Against the full 8k context it gives p=0.002
   (0.016 after an exploratory Bonferroni correction over the seven arms compared with full 8k: top 3/5/10/20,
   cut 4/6 and the 4k control). At the same mean size as top 5 it spends hits where scores are close and stops early where one hit
   dominates. Against top 5 directly the gain is not significant. Cutting harder (d=4, top 3) loses evidence
@@ -628,22 +628,23 @@ https://www.kaggle.com/datasets/deepanjalshukla95/lme-precision-packing-results)
 Lab repo `kaggle/precision-packing/`: `build_kernel.py` (kernels `lme-precision-packing` and
 `lme-precision-packing-matched` via `--matched`, private), `score_answers.py`, `precision_packing_summary.json`.
 
-## Does the best cap depend on reader size? (0.6B, 1.7B, 4B readers)
+## Which cap gives the highest judged accuracy in the reader-size sweep? (0.6B, 1.7B, 4B readers)
 
 Same contexts as the precision-packing runs (8k cap, no recent window), with the reader swapped for
 `Qwen/Qwen3-0.6B` and `Qwen/Qwen3-1.7B` (thinking disabled). The judge stays Qwen3-4B-Instruct-2507. The 4B
 row repeats the results above (reader Qwen3-4B-Instruct-2507, from earlier kernels).
 
-| Reader | top 3 | top 5 | cut d=6 | top 10 | top 20 | full ranking | best observed arm vs full (fixed/broken) |
+| Reader | top 3 | top 5 | cut d=6 | top 10 | top 20 | full ranking | highest-accuracy arm vs full (fixed/broken) |
 |---|---:|---:|---:|---:|---:|---:|---|
 | 0.6B | 40.5 | 41.3 | **42.0** | 40.5 | 34.9 | 35.9 | cut 6: 69/40, p=0.007 |
 | 1.7B | **54.3** | 53.2 | 51.6 | 50.9 | 48.9 | 48.2 | top 3: 64/35, p=0.005 |
 | 4B | 62.4 | 66.2 | **68.3** | 65.1 | 63.0 | 62.0 | cut 6: 61/31, p=0.002 |
 | all-evidence recall | 67.0 | 77.2 | 75.4 | 84.8 | 87.3 | 87.5 | |
 
-- **For all three readers a small cap beats packing the full ranking**, by about 6 points for the best small
-  cap (picked after seeing the results, so read the p-values as optimistic).
-- **No clean scaling rule.** The best cap is not monotonic in reader size (cut 6, top 3, cut 6). "Smaller
+- **For all three readers a small cap beats packing the full ranking**, by about 6 points for the cap with
+  the highest observed judged accuracy for each reader in this sweep (picked after seeing the results,
+  so read the p-values as optimistic).
+- **No clean scaling rule.** The cap with the highest observed judged accuracy in this sweep is not monotonic in reader size (cut 6, top 3, cut 6). "Smaller
   readers need fewer passages" is not supported by these runs.
 - Top 20 and the full ranking are not distinguishable for any reader (within 1 point; p=0.47-0.72; their
   contexts are identical for 125 of 479 questions).

@@ -25,6 +25,7 @@ recent+random         4% [0%-10%]       4% [0%-10%]     58% [44%-72%]
 
 *(LongMemEval dev split, 50 questions. These numbers match an independent implementation in the
 [Kaggle notebook](https://www.kaggle.com/code/deepanjalshukla95/what-does-your-chatbot-forget) exactly for FIFO, flush and BM25.
+The two dev runs use different seeds and packing for the random control and report different random scores at 8k.
 That split has only `single-session-user` questions, which flatter keyword retrieval; see Limitations.)*
 
 ## Results on the full benchmark
@@ -165,13 +166,18 @@ results = run([lambda: Rerank(RecentPlusHybrid(emb, query_prefix=qp), score, top
 first-stage order. `fuse=True` blends the two orders with RRF instead of trusting the scorer alone.
 
 > **Measured** (all 479, [results](results/#re-ranking-precision-at-small-budgets-all-479-kaggle-gpu)): on the
-> hybrid's top 100, all-evidence recall at 4k goes from 63.0% to 71.4%, and judged answer accuracy peaks at
-> 64.9% with an 8k context (vs 59.1% for the hybrid at 4k). Plain replacement beats `fuse=True`.
+> hybrid's top 100, plain replacement raises all-evidence recall at 4k from 63.0% to 71.4% and has higher
+> observed recall than `fuse=True` at every tested budget. The 16k recall gain over the hybrid has unadjusted
+> p=0.035 and does not survive correction across budgets. Plain replacement at 8k has the highest judged
+> answer accuracy in this re-ranking run (64.9%, vs 59.1% for the hybrid at 4k). At 4k, fusion has higher
+> observed judged accuracy than replacement (62.8% vs 62.2%).
 
 ## Tuning the context cap for your reader
 
 In the [precision-limited packing experiment](results/README.md#precision-limited-packing-fewer-better-hits-answer-better-all-479-kaggle-gpu),
-fewer re-ranked hits improved the tested reader's accuracy. Use `mrb tune` to
+top-5 had higher observed judged accuracy than the full 8k ranking (66.2 vs 62.0). This exploratory
+comparison had unadjusted p=0.040 and was not significant after correction for the four comparisons in
+the sweep. Use `mrb tune` to
 measure that trade-off with your own reader and judge.
 
 `mrb tune contexts` packs with no recent window by default (`--recent-share 0`), matching the setup of the
