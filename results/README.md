@@ -221,8 +221,7 @@ answer-accuracy section, all 479 questions (Kaggle kernel `lme-packing-accuracy`
 
 Ten more points of all-evidence recall at 4k bought no accuracy; temporal questions, whose recall rose most
 (65 → 77), went 46.2 → 43.9. When all evidence was present, accuracy was lower without the window (72.6 vs
-77.9 at 4k): the freed budget fills with more retrieved near-misses, the same distractor effect as 4k vs 16k
-above. So the recent window wasn't the bottleneck for answers, and `--recent-share 0` is a recall setting
+77.9 at 4k): the freed budget fills with more retrieved messages, as in 4k vs 16k above. So the recent window wasn't the bottleneck for answers, and `--recent-share 0` is a recall setting
 to measure with, not a recommended change on its own. Lab repo
 `kaggle/rerank-topn/packing.py`, `packing_bm25.py`, summaries; `kaggle/packing-accuracy/`. Fixed after review: the reply partner was the adjacent message in the stream, which at a session boundary (0.8% of LongMemEval pairs) could be the previous session's last message with the same role. Pairs now take only an opposite-role neighbour; the numbers in this section and the BM25 baseline are unchanged to one decimal.
 
@@ -462,8 +461,8 @@ What it shows:
 - **The extra context costs the reader.** On the 302 questions where *both* the 4k and the 16k context hold
   all the evidence, accuracy falls from 79.1 to 70.9 (18 fixed / 43 broken, p≈0.002; prefix expansion:
   81.2 → 68.5, n=298). At 16k the
-  reader sees ~65 messages (median) against ~18 at 4k. The distractors cost about as much as the extra
-  evidence gains.
+  reader sees ~65 messages (median) against ~18 at 4k. The extra messages cost about as much as the extra
+  evidence gains (a later distractor test, below, found random text hurts this reader too).
 - **The +1.8 recall from budget-aware expansion does not show up as accuracy** at either budget (both n.s.).
 - Multi-session (36–39%) and temporal reasoning (40–45%) stay low even with all evidence present. For a 4B
   reader those are reasoning failures, not retrieval failures.
@@ -511,7 +510,7 @@ What it shows:
   this benchmark so far: better than the old best, recent+hybrid at 4k (63 fixed / 35 broken, p≈0.006),
   and better than recent+hybrid at 16k (59 / 30, p≈0.003). Single-budget gains over the hybrid are
   +3 points and borderline (p 0.03–0.11).
-- **The distractor penalty is still there.** Accuracy when all evidence is present falls from 76.9 at 4k
+- **The penalty for extra context is still there.** Accuracy when all evidence is present falls from 76.9 at 4k
   to 71.8 at 8k for the re-ranked contexts. Re-ranking wins by putting the evidence into fewer tokens, not
   by making the reader immune to noise.
 - Cost: one cross-encoder pass over 100 messages per question: 47,900 pairs in 705 s on one T4, about
@@ -549,7 +548,7 @@ Future kernels drop non-answers like `[OOM]` before judging. Lab repo `kaggle/st
 
 ## Precision-limited packing: fewer, better hits answer better (all 479, Kaggle GPU)
 
-The packing run above raised recall but not accuracy, and the answer-accuracy run showed distractors hurt a
+The packing run above raised recall but not accuracy, and the answer-accuracy run showed extra context hurts a
 small reader. So this run caps **how many** ranked hits go into the context instead of filling the budget.
 Same ranking for every arm (ai-chat-memory keyword search, top 30 re-ranked by MiniLM-L-6 + user-turn prior
 B=3), same Qwen3-4B-Instruct-2507 reader and judge, reply pairs kept. The top-k and full-ranking arms use no recent window and an 8k cap; the control is standard packing at 4k.
@@ -572,8 +571,7 @@ B=3), same Qwen3-4B-Instruct-2507 reader and judge, reply pairs kept. The top-k 
   20 broken, p=0.010). Of the 86 questions where the two arms disagree, 61 have all evidence in both contexts;
   only 9 of the 33 top-5 losses are questions where top-5 dropped evidence that the full context kept. This
   is a post-hoc split (conditioned on annotated-evidence recall in both arms), so it breaks down the 53/33
-  result rather than adding an independent test. It fits the reading that the extra 21 messages per question
-  act as distractors, but it does not isolate that cause. Script: lab `kaggle/precision-packing/mechanism.py`.
+  result rather than adding an independent test. It does not isolate a cause; see the distractor test below. Script: lab `kaggle/precision-packing/mechanism.py`.
 - **Per-kind k doesn't pay (checked offline).** Top-5 is best or tied on every question kind except
   multi-session, where top-10 scores 47.2 vs 44.0 (11 fixed / 7 broken, p=0.48). Even an oracle that knew
   each question's kind and used top-10 only for multi-session would reach 67.0 vs 66.2. Not pursued.
@@ -596,6 +594,25 @@ B=3), same Qwen3-4B-Instruct-2507 reader and judge, reply pairs kept. The top-k 
   dominates. Against top 5 directly the gain is not significant. Cutting harder (d=4, top 3) loses evidence
   and accuracy. Scored with `score_answers.py out-adaptive --base 'top5 recent=0' --base-budget 8000` (vs top 5)
   and `mechanism.py`-style joins against `out-matched` (vs full 8k).
+- **Distractor test: is it the similarity of the extra hits, or just more text?** (kernel
+  `lme-precision-distractor`). Three arms keep every top-5 message (all-evidence recall 77.2 in each): top 5;
+  top 5 plus up to 20 further ranked hits from sessions without evidence ("near"); top 5 plus as many random haystack
+  messages from sessions without evidence and outside the top 30 ("random"). Reply partners are added in all
+  arms. The two padded arms are similar in mean length (7,818 and 7,853 estimated tokens; top 5 alone 2,345).
+
+  | Arm | Mean messages | Accuracy | vs top 5 (fixed/broken) |
+  |---|---:|---:|---|
+  | top 5 | 8.3 | 66.2 | — |
+  | top 5 + random | 32.1 | 61.8 | 27/48, p=0.020 |
+  | top 5 + near-miss | 29.1 | 59.9 | 22/52, p<0.001 |
+
+  Random padding lowered observed accuracy by 4.4 points and near-miss padding by 6.3 points. The direct
+  near-miss vs random comparison is inconclusive (28/37, p=0.32): it neither shows an extra similarity penalty
+  nor rules one out. On the 370 questions where top 5 holds all the evidence: near 15/43 vs top 5 (p<0.001),
+  random 22/43 (p=0.013), near vs random 24/31 (p=0.42). So unrelated text alone is enough to hurt this
+  reader, and the earlier reading that near-misses in particular are what distract it is **not supported** by
+  this test. This is consistent with Du et al. (2025) on length; the gain from random documents that Cuconasu
+  et al. (2024) report in their RAG setup did not appear here.
 - Where to look next (done above): an adaptive cut (stop adding hits when the re-ranker score drops) instead of a fixed k,
   and the per-kind split (multi-session gains at top-10, 47.2 vs 40.8 for the control; preference gains at top-5).
 - Caveats: one reader model (4B); the control differs from the earlier packing run's control on 12 of 479
