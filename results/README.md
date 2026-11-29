@@ -596,6 +596,13 @@ B=3), same Qwen3-4B-Instruct-2507 reader and judge, reply pairs kept. The top-k 
   dominates. Against top 5 directly the gain is not significant. Cutting harder (d=4, top 3) loses evidence
   and accuracy. Scored with `score_answers.py out-adaptive --base 'top5 recent=0' --base-budget 8000` (vs top 5)
   and `mechanism.py`-style joins against `out-matched` (vs full 8k).
+
+  **Answer-length cap check (added 30 Nov 2026).** The reader stops at 120 new tokens. A text heuristic (an answer of
+  300+ characters with no closing punctuation) flags 5-12 answers per arm as likely cut off and judged wrong
+  (7 for full 8k, 5 for cut d=6). Even if every flagged full-8k answer were right, cut d=6 vs full 8k stays
+  58/35 (p=0.022; as judged 61/31, p=0.002), and top 5 vs full 8k becomes 51/38 (p=0.20). Token counts were
+  not saved, so the cut-off count is an estimate. Separately, 12 saved contexts across these runs render a
+  repeated session ID under a single date; all 12 were judged correct.
 - **Distractor test: is it the similarity of the extra hits, or just more text?** (kernel
   `lme-precision-distractor`). Three arms keep every top-5 message (all-evidence recall 77.2 in each): top 5;
   top 5 plus up to 20 further ranked hits from sessions without evidence ("near"); top 5 plus as many random haystack
