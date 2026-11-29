@@ -41,6 +41,27 @@ def test_contexts_default_sweep(tmp_path):
     ]
 
 
+def test_contexts_export_judge_references(tmp_path, monkeypatch):
+    convs = synthetic(n=2)
+    for conv in convs:
+        conv.answer = f"Judge-only reference for {conv.id}"
+    monkeypatch.setattr("memory_recall_bench.tune.load_conversations", lambda args: convs)
+    output = tmp_path / "contexts.jsonl"
+    refs = tmp_path / "contexts.jsonl.refs.jsonl"
+
+    assert main(["tune", "contexts", "--max-hits", "1,all", "--out", str(output)]) == 0
+    assert list(map(json.loads, refs.read_text(encoding="utf-8").splitlines())) == [
+        dict(qid=conv.id, question=conv.question, answer=conv.answer, kind=conv.kind)
+        for conv in convs
+    ]
+    reader_text = output.read_text(encoding="utf-8")
+    reader_rows = list(map(json.loads, reader_text.splitlines()))
+    assert len(reader_rows) == 4
+    assert {row["qid"] for row in reader_rows} == {conv.id for conv in convs}
+    assert all("answer" not in row for row in reader_rows)
+    assert all(conv.answer not in reader_text for conv in convs)
+
+
 @pytest.fixture
 def judgments(tmp_path):
     contexts, answers = tmp_path / "contexts.jsonl", tmp_path / "answers.jsonl"

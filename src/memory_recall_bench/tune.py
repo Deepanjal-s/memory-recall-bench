@@ -56,6 +56,10 @@ def _export(args, parser):
                 all_evidence += recalled_all
             n = len(convs)
             print(f"{arm:<36} {messages / n:13.1f} {tokens / n:12.1f} {all_evidence / n:20.1%}")
+    with open(f"{args.out}.refs.jsonl", "w", encoding="utf-8") as refs:
+        for conv in convs:
+            record = dict(qid=conv.id, question=conv.question, answer=conv.answer, kind=conv.kind)
+            refs.write(json.dumps(record) + "\n")
     return 0
 
 
@@ -179,7 +183,8 @@ def tune_main(argv):
     add_run_options(contexts, budgets="8000", adapters="recent+bm25")
     contexts.add_argument("--max-hits", type=_caps, default="3,5,10,20,all",
                           help="Comma-separated ranked hit caps, including all (default: 3,5,10,20,all).")
-    contexts.add_argument("--out", required=True, help="Output contexts JSONL path.")
+    contexts.add_argument("--out", required=True,
+                          help="Output contexts JSONL path. Judge references go to <out>.refs.jsonl.")
     scoring = commands.add_parser("score", help="Score external judgments against the exported arms.")
     scoring.add_argument("--contexts", required=True, help="Contexts JSONL from tune contexts.")
     scoring.add_argument("--answers", required=True, help="Judged answers JSONL with qid, arm and correct.")

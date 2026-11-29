@@ -220,17 +220,26 @@ precision-packing result in `results/README.md`; pass `--recent-share 0.5` to ke
 
 ```sh
 mrb tune contexts --data PATH_TO_LONGMEMEVAL_JSON --adapters recent+bm25 --recent-share 0 --out contexts.jsonl
-# Run YOUR_READER on each context and question, then grade with YOUR_JUDGE.
+# Run YOUR_READER on each context and question, then grade using contexts.jsonl.refs.jsonl.
 mrb tune score --contexts contexts.jsonl --answers judgments.jsonl
 ```
 
 The export sweeps `3,5,10,20,all` ranked hits at an 8,000-token budget by default.
 Use `--max-hits` and `--budgets` to change the sweep. `all` packs as many ranked hits
 as fit under the budget. Adapters without ranked hit caps produce the same context
-at every cap for a given budget. Use the same reader and judge settings for every
-arm and put one JSON object per context in `judgments.jsonl`, with the original
-`qid` and `arm` and a JSON boolean `correct`. Use the source dataset's reference
-answer for judging. The commands themselves do not call a reader or judge.
+at every cap for a given budget.
+
+Give the reader the context and question from `contexts.jsonl`. The companion
+file `contexts.jsonl.refs.jsonl` (`<out>.refs.jsonl`) contains one row per question
+with `qid`, `question`, `answer` (the dataset reference answer), and `kind`.
+Keep this file on the judge side and look up the reference by `qid` across all arms.
+Use the same reader and judge settings for every arm. Write one row per context
+in `judgments.jsonl` with the original `qid` and `arm` and a JSON boolean `correct`.
+For example, this row uses the first question from the built-in synthetic dataset.
+
+```json
+{"qid":"syn-0","arm":"recent+bm25:8000:3","correct":true}
+```
 
 Scoring compares paired answers against the largest cap by default. Use
 `--baseline` with an arm name to choose another comparator, or `--json` for
