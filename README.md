@@ -317,7 +317,7 @@ Older baselines still load with a warning about missing comparison fields.
 As a GitHub Action (downloads and caches LongMemEval_s, writes the report to the job summary):
 
 ```yaml
-- uses: Deepanjal-s/memory-recall-bench@v0.8.0
+- uses: Deepanjal-s/memory-recall-bench@v0.8.1
   with:
     rankings: rankings.json      # produced by your system in an earlier step
     limit: "60"
@@ -375,6 +375,8 @@ pytest
 
 ## Changelog
 
+- **0.8.1**: offline quickstart; `mrb tune contexts` writes judge references; the audit replays packing
+  decisions (new "skipped by packing" cause); fixes for flush over budget, reply pairing roles and input checks.
 - **0.8.0**: `mrb tune score --html`; `mrb check` now fails on a missing or incompatible baseline; stricter
   rankings validation; distractor and reader-size results.
 - **0.7.0** adds `--recent-share` and `--max-hits` to `mrb run` (also bare `mrb`), `mrb report`, and

@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.8.1
 
 ### Added
 - Offline quickstart (`examples/quickstart_offline.sh` / `.ps1`): synthetic export, BM25 ranking, `mrb check`, `mrb report`, no downloads. (`3b5b0d5`)
