@@ -9,6 +9,8 @@ that misses evidence at the focus budget (default 4k), using the ranked hits and
   first stage doesn't find it (hybrid search, embeddings, chunking, query rewriting help).
 - **ranked too low**: earlier ranked hits consumed the space needed to fit the evidence.
 - **skipped by packing**: the candidate group exceeded the available archive budget or the hit cap was reached.
+- **partner of a recent hit**: a ranked hit is already in the recent window, so packing does not bring in
+  its archive reply partner.
 - **incomplete**: some needed sessions made it in and others didn't (typical for multi-session questions).
 """
 from __future__ import annotations
@@ -17,6 +19,7 @@ import argparse
 import html
 import json
 from collections import Counter
+from itertools import pairwise
 from pathlib import Path
 
 from .check import _budget, _load
@@ -25,22 +28,36 @@ from .external import RankedFromFile
 from .runner import run
 
 NEVER, LOW, SKIPPED = "never retrieved", "ranked too low", "skipped by packing"
+RECENT_PARTNER = "partner of a recent hit"
 
 
 def diagnose(conv, ranking: list[str], kept: set[str],
-             skipped: list[tuple[str, list[str], bool]]) -> dict:
-    """Use the highest-ranked rejected candidate for each missing evidence group."""
+             skipped: list[tuple[str, list[str], bool]], *,
+             recent_ids: frozenset[str] = frozenset()) -> dict:
+    """Prefer actual packing rejections, then look for partners of ranked recent hits."""
     pos = {mid: i for i, mid in reversed(list(enumerate(ranking, start=1)))}
     rejected = {}
     for hit, ids, displaced in skipped:
         for mid in ids:
             rejected.setdefault(mid, (pos[hit], LOW if displaced else SKIPPED))
+    # The recent window is a suffix. Only an assistant hit can have its partner across
+    # the boundary: its preceding user message is in the archive.
+    recent_partners = {
+        user.id: pos[reply.id]
+        for user, reply in pairwise(conv.messages)
+        if user.role == "user" and reply.role == "assistant"
+        and user.id not in recent_ids and reply.id in recent_ids and reply.id in pos
+    } if recent_ids else {}
     groups = []
     for g in conv.evidence_groups:
         if g & kept:
             groups.append({"status": "kept"})
             continue
         rank, status = min((rejected[m] for m in g if m in rejected), default=(None, NEVER))
+        if status == NEVER:
+            rank = min((recent_partners[m] for m in g if m in recent_partners), default=None)
+            if rank is not None:
+                status = RECENT_PARTNER
         groups.append({"status": status, "best_rank": rank, "ids": sorted(g)})
     missing = [g for g in groups if g["status"] != "kept"]
     causes = {g["status"] for g in missing}
@@ -75,7 +92,9 @@ def build(convs, rankings_path: str, budgets: list[int], focus: int, name: str =
         for m in c.messages:
             a.add(m)
         kept, skipped = a.audit_context(c.question)
-        d = diagnose(c, rankings[c.id], set(kept), skipped)
+        window, _, _ = a._split()
+        d = diagnose(c, rankings[c.id], set(kept), skipped,
+                     recent_ids=frozenset(m.id for m in window))
         by_id = {m.id: m for m in c.messages}
         first_missing = next(g for g in d["groups"] if g["status"] != "kept")
         sample = by_id[first_missing["ids"][0]].content if first_missing.get("ids") else ""
@@ -104,6 +123,9 @@ def fixes(causes: Counter, n_miss: int, n_incomplete: int, recent_share: float =
         (share(SKIPPED), f"{share(SKIPPED):.0%} of misses were **skipped by packing**. "
                          "Check whether the message and its reply fit in the archive budget."
                          + (" Check how often the hit cap is reached." if max_hits is not None else "")),
+        (share(RECENT_PARTNER), f"{share(RECENT_PARTNER):.0%} of misses are **{RECENT_PARTNER}**. "
+                                "Packing only starts exchanges from ranked archive messages. Rank the archive "
+                                "message itself so packing can consider it."),
         (share(NEVER), f"{share(NEVER):.0%} of misses are **never retrieved**: the first stage never finds the "
                        "evidence. Add the missing signal: BM25 if you only use embeddings, embeddings if you only "
                        "use keywords (fused with RRF), and check chunk size against your embedding model's limit."),
@@ -177,7 +199,7 @@ def to_html(rep: dict, max_examples: int = 25) -> str:
 <h2>Why questions miss ({n_miss} at {focus_label})</h2><table><tr><th>cause</th><th>questions</th><th>share</th></tr>{causes}</table>
 <h2>Suggested fixes, largest first</h2><ol>{fixes}</ol>
 <h2>Examples ({min(n_miss, max_examples)} of {n_miss})</h2>{''.join(ex)}
-<p class="mut">Hit rank is the position in your ranking of the candidate that carried the missing evidence. Recall is
+<p class="mut">Hit rank is the position in your ranking of the hit linked to the missing evidence. Recall is
 necessary but not sufficient: check answer accuracy too (see the benchmark's results page).</p>"""
     return _html_page(f"Retrieval audit: {rep['name']}", body)
 

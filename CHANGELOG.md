@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+- `mrb report`: a miss whose evidence is the archive reply partner of a ranked hit already in the recent window is labelled **partner of a recent hit**, not "never retrieved". Labels only; recall unchanged.
+
 ## 0.8.1
 
 ### Added

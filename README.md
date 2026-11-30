@@ -258,10 +258,11 @@ mrb report --data longmemeval_s.json --rankings rankings.json --name "our search
 
 The HTML page shows recall at each budget, recall per question type, and up to 25 example misses at the focus
 budget (`--focus 4k`). The report JSON contains the full list. Miss diagnostics include
-**never retrieved** (no needed message among the ranked candidates or their reply partners that packing
-considered: a first-stage recall problem), **ranked too low** (considered, but earlier hits used the space it
+**never retrieved** (no ranked hit or its reply partner contains the missing evidence), **ranked too low**
+(considered, but earlier hits used the space it
 needed: a precision problem), **skipped by packing** (considered, but its exchange is bigger than the whole
-archive budget, or the `--max-hits` cap was already reached), and **incomplete** (some needed sessions in, others
+archive budget, or the `--max-hits` cap was already reached), **partner of a recent hit** (packing omits the
+archive reply partner of an already-recent ranked hit), and **incomplete** (some needed sessions in, others
 out). The diagnosis replays the packer's actual decisions. Fixes are suggested in order of the measured split.
 On ai-chat-memory's BM25 search, 153 of 188 misses at 4k were "ranked too low" (counted with the 0.8.0
 classifier, which did not yet separate "skipped by packing"), which is what pointed to a re-ranker.

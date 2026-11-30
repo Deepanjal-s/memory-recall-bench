@@ -68,6 +68,22 @@ def test_audit_uses_packing_decisions(tmp_path, evidence, ranking, cap, cause, r
     assert cause in to_html(rep)
 
 
+def test_audit_identifies_archive_partner_of_recent_hit(tmp_path):
+    messages = [Message("u", "user", "evidence", 5), Message("a", "assistant", "reply", 5)]
+    conv = Conversation("c", messages, "q?", "a", frozenset({"u"}))
+    path = tmp_path / "ranking.json"
+    path.write_text(json.dumps({"c": ["a"]}))
+
+    rep = build([conv], str(path), [10], 10)
+
+    cause = "partner of a recent hit"
+    assert rep["curve"][10] == {"any": 0.0, "all": 0.0}
+    assert rep["causes"] == {cause: 1}
+    assert rep["misses"][0]["groups"] == [{"status": cause, "best_rank": 1, "ids": ["u"]}]
+    assert cause in to_html(rep)
+    assert any(cause in fix for fix in rep["fixes"])
+
+
 def test_cli_writes_report(tmp_path, capsys):
     convs = synthetic(n=6)
     out = tmp_path / "rep.html"
