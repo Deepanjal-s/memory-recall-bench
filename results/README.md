@@ -598,7 +598,7 @@ B=3), same Qwen3-4B-Instruct-2507 reader and judge, reply pairs kept. The top-k 
   and `mechanism.py`-style joins against `out-matched` (vs full 8k).
 
   **Abstention sensitivity (added 1 Dec 2026).** The 479-question cohort keeps 9 abstention questions. Dropping
-  them leaves the 470 answerable questions that CoRA-Bench uses for recall. No conclusion changes: top 5 vs full 8k
+  them leaves the 470 answerable questions that CoRA-Bench uses for recall. All five comparisons keep their direction and nominal p < 0.05 classification: top 5 vs full 8k
   66.4 vs 61.7 (53/31, p=0.021), cut d=6 vs full 8k 68.3 vs 61.7 (61/30, p=0.0015); top 3 and cut d=4 vs full 8k and
   cut d=6 vs top 5 stay non-significant. No new model calls; script: lab `kaggle/precision-packing/sensitivity_470.py`.
 
