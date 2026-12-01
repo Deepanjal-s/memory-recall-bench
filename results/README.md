@@ -1,7 +1,7 @@
 # Results: LongMemEval_s (cleaned)
 
 - Data: `longmemeval_s_cleaned.json` from [xiaowu0162/longmemeval-cleaned](https://huggingface.co/datasets/xiaowu0162/longmemeval-cleaned) (MIT).
-  500 questions; the 479 with labelled evidence are used (abstention questions have none). ~115k tokens of history each.
+  500 questions; the 479 with at least one turn labelled `has_answer` are used (this keeps 9 of the 30 abstention questions; the other 21 have no labelled turn). ~115k tokens of history each.
 - Run with memory-recall-bench 0.3.0, approximate token counts (chars/4), budgets 4k / 16k / 64k.
 - Raw per-question results: [`longmemeval_s_v0.3.json`](longmemeval_s_v0.3.json) (adapter, budget, question, type, `recalled`, `recalled_all`, tokens used).
 
