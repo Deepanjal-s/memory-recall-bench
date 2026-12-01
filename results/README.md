@@ -597,6 +597,11 @@ B=3), same Qwen3-4B-Instruct-2507 reader and judge, reply pairs kept. The top-k 
   and accuracy. Scored with `score_answers.py out-adaptive --base 'top5 recent=0' --base-budget 8000` (vs top 5)
   and `mechanism.py`-style joins against `out-matched` (vs full 8k).
 
+  **Abstention sensitivity (added 1 Dec 2026).** The 479-question cohort keeps 9 abstention questions. Dropping
+  them leaves the 470 answerable questions that CoRA-Bench uses for recall. No conclusion changes: top 5 vs full 8k
+  66.4 vs 61.7 (53/31, p=0.021), cut d=6 vs full 8k 68.3 vs 61.7 (61/30, p=0.0015); top 3 and cut d=4 vs full 8k and
+  cut d=6 vs top 5 stay non-significant. No new model calls; script: lab `kaggle/precision-packing/sensitivity_470.py`.
+
   **Answer-length cap check (added 30 Nov 2026).** The reader stops at 120 new tokens. A text heuristic (an answer of
   300+ characters with no closing punctuation) flags 5-12 answers per arm as likely cut off and judged wrong
   (7 for full 8k, 5 for cut d=6). Even if every flagged full-8k answer were right, cut d=6 vs full 8k stays
