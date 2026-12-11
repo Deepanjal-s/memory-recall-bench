@@ -92,7 +92,7 @@ comparison. The adaptive cap scored lower on questions where it removed marked e
 experiment found little difference between putting distractors before and after the evidence block.
 The reader comparison left open whether switching Qwen reader configurations changes the cap's advantage.
 A pre-registered replication on LoCoMo reversed the cap result (fill beat cut6 and top-5), so the benefit
-looks specific to histories far longer than the budget.
+may be specific to histories far longer than the budget (LongMemEval-S is about 15x the budget, LoCoMo about 2.5x).
 [December results and lab folders](../results/README.md#december-results-on-context-caps)
 
 ## What to take away

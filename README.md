@@ -100,7 +100,7 @@ Write-up of all findings: [What does your chatbot's memory actually keep?](docs/
 Shorter contexts scored higher when they kept the same marked evidence, and the adaptive cap scored lower
 when it dropped evidence. The comparison across Qwen readers left the effect of changing readers unresolved.
 External judges also gave the cap an edge in the original packing run.
-A pre-registered replication on LoCoMo, where histories nearly fit the budget, reversed the result: fill beat
+A pre-registered replication on LoCoMo, where histories are about 2.5x the budget instead of about 15x, reversed the result: fill beat
 cut6 by 4.2 pp and top-5 by 6.8 pp (both Holm p < 0.05).
 [December results and lab folders](results/README.md#december-results-on-context-caps)
 

@@ -730,10 +730,10 @@ same 8k ceiling) before running it. The cap result did **not** replicate; it rev
 cut6 60.2% (-4.2 pp, 95% history-bootstrap CI [-7.2, -1.6], Holm p = 0.023) and top-5 57.6%
 (-6.8 pp, CI [-9.0, -4.8], Holm p = 0.008). Padding top-5 with 20 near or random messages made no
 detectable difference (+0.7 and +0.8 pp, Holm p = 0.94).
-LoCoMo conversations are close to the 8k budget (fill delivered a mean of 7,927 estimated tokens), so fill
-carries most of each conversation and a cap mostly removes evidence: fill kept every evidence session for
-83.7% of questions, cut6 for 66.4%, top-5 for 62.8%. On LongMemEval-S the histories are about 115k tokens,
-far beyond the budget. Our reading: capping helps a small reader only when the history is much longer than
+No LoCoMo history fits the 8k budget either, but they are much shorter: median 20,016 estimated tokens per
+question (about 2.5x the budget) against 122,652 on LongMemEval-S (about 15x). On LoCoMo the caps lost
+evidence that fill kept: fill delivered every evidence session for 83.7% of questions, cut6 for 66.4%,
+top-5 for 62.8%. Our reading: capping helps a small reader only when the history is much longer than
 the budget. That is a hypothesis from two benchmarks, not a tested rule.
 [Second-benchmark lab](https://github.com/Deepanjal-s/My-github-Resolve/tree/main/kaggle/second-benchmark)
 
