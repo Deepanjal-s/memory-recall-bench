@@ -95,6 +95,15 @@ BM25's hardest. On **all 479 questions**, mem0 keeps all evidence in 89.6% at 16
 
 Write-up of all findings: [What does your chatbot's memory actually keep?](docs/what-chat-memory-keeps.md) CIs and method: [`results/`](results/README.md#real-libraries-same-60-questions).
 
+### December results on context caps
+
+Shorter contexts scored higher when they kept the same marked evidence, and the adaptive cap scored lower
+when it dropped evidence. The comparison across Qwen readers left the effect of changing readers unresolved.
+External judges also gave the cap an edge in the original packing run.
+A pre-registered replication on LoCoMo, where histories nearly fit the budget, reversed the result: fill beat
+cut6 by 4.2 pp and top-5 by 6.8 pp (both Holm p < 0.05).
+[December results and lab folders](results/README.md#december-results-on-context-caps)
+
 ## Install
 
 Not on PyPI yet. From GitHub (Python 3.10+; extras: `llamaindex`, `embeddings`, `mem0`):

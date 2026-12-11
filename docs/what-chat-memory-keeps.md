@@ -85,6 +85,16 @@ Two later findings came from the same loop:
 - A 36-question slice of the benchmark now runs in the app's CI. A change that orders results by date instead of
   BM25 drops recall from 89% to 78% and fails the build.
 
+## What changes when we cap retrieved context?
+
+In the December follow-up, shorter contexts with the same marked evidence scored higher in a post hoc
+comparison. The adaptive cap scored lower on questions where it removed marked evidence. The padding
+experiment found little difference between putting distractors before and after the evidence block.
+The reader comparison left open whether switching Qwen reader configurations changes the cap's advantage.
+A pre-registered replication on LoCoMo reversed the cap result (fill beat cut6 and top-5), so the benefit
+looks specific to histories far longer than the budget.
+[December results and lab folders](../results/README.md#december-results-on-context-caps)
+
 ## What to take away
 
 1. **Measure retrieval separately from generation.** Whether the evidence reached the context is a deterministic,

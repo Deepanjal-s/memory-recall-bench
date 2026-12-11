@@ -662,3 +662,78 @@ row repeats the results above (reader Qwen3-4B-Instruct-2507, from earlier kerne
   contexts are identical for 125 of 479 questions).
 - Caveats: one model family; the small readers are the hybrid Qwen3 checkpoints while the 4B reader is the
   2507 instruct one, so size and checkpoint type are confounded; the judge is 4B throughout. Lab repo `kaggle/reader-size/`.
+
+## December results on context caps
+
+These follow-ups measure judged answer accuracy on 479 evidence-bearing LongMemEval-S questions.
+The cap limits which ranked hits can enter the context. Full fill uses the entire ranking as input
+and packs what fits in the 8,000-token retrieval budget. Cut6 keeps hits within six adjusted score
+points of the best reranked hit, subject to the cap rules in the lab.
+
+### Padding and retained evidence
+
+With the Qwen3-4B reader and judge, top-5 scored 66.2%. Adding random padding after the evidence block
+scored 62.2%, and adding it before scored 62.6%. The before-versus-after comparison had Holm-adjusted
+p = 0.90. The adjusted p-values versus top-5 were 0.068 for padding after and 0.073 for padding before.
+The interleaved padding arm scored 61.8% in a descriptive comparison. The padding changes both the
+length and the content of the context.
+[Precision-packing lab](https://github.com/Deepanjal-s/My-github-Resolve/tree/main/kaggle/precision-packing)
+
+The lab also grouped questions after the run by whether the cap kept exactly the same marked evidence
+turns as full fill. Each row compares judged accuracy on the same questions. The rows for the two caps
+can contain different questions.
+
+| Cap | Marked evidence kept by cap | Questions | Cap accuracy | Full-fill accuracy |
+|---|---|---:|---:|---:|
+| Cut6 | Same turns | 409 | 74.1% | 64.1% |
+| Cut6 | Fewer turns | 70 | 34.3% | 50.0% |
+| Top-5 | Same turns | 409 | 71.6% | 66.3% |
+| Top-5 | Fewer turns | 70 | 34.3% | 37.1% |
+
+### The same contexts with two Qwen readers
+
+Both readers saw identical contexts, and the Qwen3-4B judge graded both sets of answers.
+
+| Packing | Qwen3-4B accuracy | Qwen3-14B NF4 accuracy |
+|---|---:|---:|
+| Top-2 | 56.2% | 57.0% |
+| Top-3 | 62.4% | 63.5% |
+| Top-5 | 66.2% | 67.0% |
+| Cut6 | 68.3% | 66.8% |
+| Full fill | 62.0% | 65.3% |
+
+The prespecified comparison of full fill versus top-5 shifted 2.5 percentage points toward full fill
+with the larger reader (paired p = 0.35). The effect of switching readers remains unresolved. The
+configurations differ in checkpoint and quantization as well as model size. In the secondary tests,
+cut6 beat fill for the 4B reader (Holm-adjusted p = 0.016), and fill beat top-2 for the 14B reader
+(Holm-adjusted p = 0.002).
+[Cap-vs-reader lab](https://github.com/Deepanjal-s/My-github-Resolve/tree/main/kaggle/cap-vs-reader)
+
+### External judge cross-check
+
+In the original packing run, the external judges' majority vote gave cut6 and top-5 64.3% each,
+versus 59.1% for full fill. The paired p-values against fill were 0.0088 for cut6 and 0.008 for top-5,
+before adjustment for multiple comparisons. Random padding also lowered the majority score for top-5
+to 57.8% (unadjusted p = 0.0003).
+[Judge-crosscheck lab](https://github.com/Deepanjal-s/My-github-Resolve/tree/main/kaggle/judge-crosscheck)
+
+For the 14B reader, every judge gave top-5 a higher score than fill. The external majority's paired
+comparison had unadjusted p = 0.044. The prespecified test of whether the full-fill versus top-5 gap
+shifted between readers remained inconclusive under every judge, including the external majority
+(p = 0.49). These are automated judgments.
+[Cap-vs-reader lab](https://github.com/Deepanjal-s/My-github-Resolve/tree/main/kaggle/cap-vs-reader)
+
+### Pre-registered replication on LoCoMo (reverses the cap result)
+
+We pre-registered the same five arms on LoCoMo (1,527 questions, 10 conversations, Qwen3-4B reader and judge,
+same 8k ceiling) before running it. The cap result did **not** replicate; it reversed. Fill scored 64.4%,
+cut6 60.2% (-4.2 pp, 95% history-bootstrap CI [-7.2, -1.6], Holm p = 0.023) and top-5 57.6%
+(-6.8 pp, CI [-9.0, -4.8], Holm p = 0.008). Padding top-5 with 20 near or random messages made no
+detectable difference (+0.7 and +0.8 pp, Holm p = 0.94).
+LoCoMo conversations are close to the 8k budget (fill delivered a mean of 7,927 estimated tokens), so fill
+carries most of each conversation and a cap mostly removes evidence: fill kept every evidence session for
+83.7% of questions, cut6 for 66.4%, top-5 for 62.8%. On LongMemEval-S the histories are about 115k tokens,
+far beyond the budget. Our reading: capping helps a small reader only when the history is much longer than
+the budget. That is a hypothesis from two benchmarks, not a tested rule.
+[Second-benchmark lab](https://github.com/Deepanjal-s/My-github-Resolve/tree/main/kaggle/second-benchmark)
+
