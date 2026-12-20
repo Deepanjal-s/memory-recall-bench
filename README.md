@@ -102,6 +102,7 @@ when it dropped evidence. The comparison across Qwen readers left the effect of 
 External judges also gave the cap an edge in the original packing run.
 A pre-registered replication on LoCoMo, where histories are about 2.5x the budget instead of about 15x, reversed the result: fill beat
 cut6 by 4.2 pp and top-5 by 6.8 pp (both Holm p < 0.05).
+Shortening the LongMemEval-S histories to about 10k tokens cut the cut6 lead from 6.3 to 1.3 pp without reversing it.
 [December results and lab folders](results/README.md#december-results-on-context-caps)
 
 ## Install

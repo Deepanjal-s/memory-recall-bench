@@ -734,6 +734,32 @@ No LoCoMo history fits the 8k budget either, but they are much shorter: median 2
 question (about 2.5x the budget) against 122,652 on LongMemEval-S (about 15x). On LoCoMo the caps lost
 evidence that fill kept: fill delivered every evidence session for 83.7% of questions, cut6 for 66.4%,
 top-5 for 62.8%. Our reading: capping helps a small reader only when the history is much longer than
-the budget. That is a hypothesis from two benchmarks, not a tested rule.
+the budget. That was a hypothesis from two benchmarks;
+the next section reports two tests of it.
 [Second-benchmark lab](https://github.com/Deepanjal-s/My-github-Resolve/tree/main/kaggle/second-benchmark)
 
+### Testing the history-length explanation
+
+Both follow-ups were pre-registered.
+
+**Smaller budget on LoCoMo.** Cutting the budget from 8k to 1k tokens, with the same 1,527 questions, did not
+bring the cap benefit back. Cut6 still trailed fill by 3.1 pp (95% CI [-5.1, -1.2]), and the change in the
+gap from 8k was inconclusive (+1.0 pp, CI [-0.4, +2.8], one-sided p = 0.14).
+
+**Shorter histories on LongMemEval-S.** We removed whole sessions without evidence until each history was about 10k tokens, then
+reran retrieval, reading and judging on the same 479 questions.
+
+| History | Fill | Cut6 | Cut6 - fill |
+|---|---|---|---|
+| Short (mean 10.4k tokens) | 69.7% | 71.0% | +1.3 pp |
+| Original (mean 122k tokens) | 62.0% | 68.3% | +6.3 pp |
+
+The cut6 advantage shrank by 5.0 pp (95% CI [-8.8, -1.0], exact one-sided sign-flip p = 0.0074). On short
+histories we found no detectable difference between the two (38 questions favored cut6, 32 fill, p = 0.55).
+Most of the change is fill improving (+7.7 pp, against +2.7 pp for cut6).
+
+History length therefore affects how much the cap helps, but it does not explain the LoCoMo reversal by
+itself: fill never overtook cut6 here, even with histories shorter than LoCoMo's. Two limits apply. Cut6 was
+chosen on the original histories, so its lead there may be optimistic. For 65 questions the evidence
+alone exceeded 10k tokens, so their short histories contain only evidence.
+[History-length lab](https://github.com/Deepanjal-s/My-github-Resolve/tree/main/kaggle/history-length)
