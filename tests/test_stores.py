@@ -46,6 +46,12 @@ def test_a_shortened_message_is_evidence_only_if_the_answer_is_still_in_it():
     assert apply_store(chat(), long, strict=True).evidence_ids == {"a:1"}
 
 
+def test_a_message_with_added_text_is_still_complete():
+    conv = chat("Arun", evidence=("b:0",))
+    held = apply_store(conv, lambda ms: [("(To whom?) " + m.content,) * 2 for m in ms], strict=True)
+    assert held.evidence_ids == {"b:0"} and held.messages[2].tokens == approx_tokens("(To whom?) " + conv.messages[2].content)
+
+
 def test_still_there_needs_most_of_the_answers_words():
     full = "one two three four five and the rest of it"
     assert still_there(full, "one two three four", "one two three four five six")

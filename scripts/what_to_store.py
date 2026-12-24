@@ -34,7 +34,7 @@ PACKING = {
 }
 # Words of every message, and of every reply next to the user's full messages, that make these two stores hold about
 # as much text as the rule. Chosen on the practice questions for the version of the rule named in results/README.md.
-EVERY, REPLY = 81, 72
+EVERY, REPLY = 83, 75
 STORES = {
     "all": first_words(None, None),
     "all, prompt: replies by the rule": shorten_replies_in_prompt(threadrecall_rule),
@@ -58,7 +58,7 @@ def measure(conv):
         texts = list(store(conv.messages))
         held, strict = (apply_store(conv, lambda _: texts, only_full) for only_full in (False, True))
         out = row[name] = {
-            "stored": sum(min(len(m.content), len(kept)) for m, (kept, _) in zip(conv.messages, texts)),
+            "stored": sum(len(kept) for kept, _ in texts),
             "kept": [int(all(held.evidence_groups)), int(all(strict.evidence_groups))]}
         for packing, make in PACKING.items():
             out[packing] = []

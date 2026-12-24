@@ -60,8 +60,8 @@ def first_words(user: int | None, reply: int | None) -> Store:
 
 
 def threadrecall_rule(messages: Sequence[Message]) -> list[tuple[str, str]]:
-    """The storing rule of threadrecall, an optional library: what users say about themselves in full, replies as
-    an outline. Rare words of the part that is left out are stored for the search and never go into the prompt."""
+    """The storing rule of threadrecall, an optional library: the user's messages in full, replies as an outline.
+    Rare words of the part that is left out are stored for the search and never go into the prompt."""
     from threadrecall.sift import sift
 
     chats = [list(chat) for _, chat in groupby(messages, lambda m: session_of(m.id))]
@@ -85,8 +85,9 @@ def apply_store(conv: Conversation, store: Store, strict: bool = False,
     for m, (stored, prompt) in zip(conv.messages, store(conv.messages), strict=True):
         if m.content and not stored:
             continue
-        whole = prompt == m.content
-        messages.append(Message(m.id, m.role, stored, m.tokens if whole else count_tokens(prompt) if prompt else 0))
+        same = prompt == m.content
+        messages.append(Message(m.id, m.role, stored, m.tokens if same else count_tokens(prompt) if prompt else 0))
+        whole = m.content in prompt  # a store can add text, for example the question that a short answer belongs to
         if m.id in conv.evidence_ids and (whole or not strict and still_there(m.content, prompt, conv.answer)):
             evidence.add(m.id)
     return replace(conv, messages=messages, evidence_ids=frozenset(evidence),
@@ -97,7 +98,8 @@ class UserFirst(RecentPlusBM25):
     """The best exchange, then the user's messages, then the replies, each from the best match to the weakest.
 
     This is how threadrecall fills a prompt: the user's messages are short, and one long reply can push many of them
-    out. The reply of the best exchange comes first only if it needs at most a third of the budget."""
+    out. The reply of the best exchange comes first only if it needs at most a third of the budget. One difference:
+    threadrecall cuts a best match that is too long, here a message goes in as a whole or not at all."""
 
     name = "user-first+bm25"
 
@@ -110,7 +112,8 @@ class UserFirst(RecentPlusBM25):
             i = place[m.id] + (1 if m.role == "user" else -1)
             partner = [p for p in self.messages[max(i, 0):i + 1] if {p.role, m.role} == {"user", "assistant"}]
             exchanges.append(sorted([m, *partner], key=_is_reply))
-        first = [m for m in (exchanges or [[]])[0] if m.role == "user" or m.tokens <= self.budget / 3]
+        best = (exchanges or [[]])[0]
+        first = [m for m in best if m.role == "user" or m.tokens <= self.budget / 3] or best
         rest = sorted((m for exchange in exchanges for m in exchange), key=_is_reply)
         return self._fill(list(dict.fromkeys([*first, *rest])), [], 0)
 
