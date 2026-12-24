@@ -8,6 +8,7 @@ returns the conversation as such a memory holds it, so adapters, budgets and the
     run([lambda: RecentPlusBM25(recent_share=0)], user_only, budgets=[1000, 4000])
 
 A shortened message is evidence only if the answer is still in the text for the prompt (:func:`still_there`).
+:class:`UserFirst` fills the prompt with the user's messages before the replies.
 """
 from __future__ import annotations
 
@@ -16,6 +17,7 @@ from dataclasses import replace
 from itertools import groupby, islice
 from typing import Callable, Iterable, Sequence
 
+from .adapters import RecentPlusBM25
 from .summaries import session_of
 from .types import Conversation, Message, TokenCounter, approx_tokens
 
@@ -89,3 +91,29 @@ def apply_store(conv: Conversation, store: Store, strict: bool = False,
             evidence.add(m.id)
     return replace(conv, messages=messages, evidence_ids=frozenset(evidence),
                    evidence_groups=tuple(group & evidence for group in conv.evidence_groups))
+
+
+class UserFirst(RecentPlusBM25):
+    """The best exchange, then the user's messages, then the replies, each from the best match to the weakest.
+
+    This is how threadrecall fills a prompt: the user's messages are short, and one long reply can push many of them
+    out. The reply of the best exchange comes first only if it needs at most a third of the budget."""
+
+    name = "user-first+bm25"
+
+    def __init__(self) -> None:
+        super().__init__(recent_share=0)
+
+    def context(self, query: str) -> list[str]:
+        place, exchanges = {m.id: i for i, m in enumerate(self.messages)}, []
+        for m in self.rank(query, self.messages):
+            i = place[m.id] + (1 if m.role == "user" else -1)
+            partner = [p for p in self.messages[max(i, 0):i + 1] if {p.role, m.role} == {"user", "assistant"}]
+            exchanges.append(sorted([m, *partner], key=_is_reply))
+        first = [m for m in (exchanges or [[]])[0] if m.role == "user" or m.tokens <= self.budget / 3]
+        rest = sorted((m for exchange in exchanges for m in exchange), key=_is_reply)
+        return self._fill(list(dict.fromkeys([*first, *rest])), [], 0)
+
+
+def _is_reply(m: Message) -> bool:
+    return m.role != "user"

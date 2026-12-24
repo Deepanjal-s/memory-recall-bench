@@ -7,7 +7,7 @@ import pytest
 from memory_recall_bench import RecentPlusBM25, run, synthetic
 from memory_recall_bench.runner import replay
 from memory_recall_bench.stores import (
-    apply_store, first_words, shorten_replies_in_prompt, still_there, threadrecall_rule,
+    UserFirst, apply_store, first_words, shorten_replies_in_prompt, still_there, threadrecall_rule,
 )
 from memory_recall_bench.types import Conversation, Message, approx_tokens
 
@@ -74,6 +74,20 @@ def test_replies_can_be_searched_in_full_and_shortened_in_the_prompt():
     assert not replay(RecentPlusBM25(recent_share=0), apply_store(conv, first_words(None, 0)), 1000)[4]
 
 
+def test_the_users_messages_can_come_before_the_replies():
+    messages = [msg("a:0", "user", "tea"), msg("a:1", "assistant", "tea " + "x" * 400),
+                msg("b:0", "user", "Where can I buy green tea near the old station?"), msg("b:1", "assistant", "In the shop."),
+                msg("c:0", "user", "No match here.")]
+    conv = Conversation("c", messages, "tea", "a", frozenset({"b:0"}))
+    size = {m.id: m.tokens for m in messages}
+    # the best exchange has a long reply, so the other user message comes first, then the replies that still fit
+    assert replay(UserFirst, conv, size["a:1"])[1] == ["a:0", "b:0", "b:1"]
+    assert replay(UserFirst, conv, 3 * size["a:1"])[1] == ["a:0", "a:1", "b:0", "b:1"]
+    assert replay(UserFirst, conv, size["a:0"])[1] == ["a:0"]
+    nothing = Conversation("c", messages[-1:], "tea", "a", frozenset({"c:0"}))
+    assert replay(UserFirst, nothing, 1000)[1] == []
+
+
 def test_the_rule_keeps_sessions_apart_and_rare_words_out_of_the_prompt():
     pytest.importorskip("threadrecall.sift")
     conv = chat()
@@ -100,10 +114,10 @@ def test_script_measures_goes_on_and_prints_the_tables(tmp_path, monkeypatch, ca
     monkeypatch.setattr(sys, "argv", ["what_to_store.py", "--out", str(out), "--workers", "1", str(data)])
     what_to_store.main()
     first = capsys.readouterr().out
-    assert "### all: 2 questions" in first and "| user only | " in first
+    assert "### user first, all: 2 questions" in first and "| user only | " in first
     rows = {r["id"]: r for r in map(json.loads, out.read_text().splitlines())}
     assert set(rows) == {"q1", "q2"}  # the practice question is left out
-    assert rows["q1"]["all"]["no limit"] == [True, True] and rows["q1"]["user only"]["no limit"] == [False, False]
+    assert rows["q1"]["all"]["kept"] == [1, 1] and rows["q1"]["user only"]["kept"] == [0, 0]
     out.write_text(json.dumps(rows["q1"]) + "\n" + json.dumps(rows["q2"])[:50])  # stopped while it wrote
     what_to_store.main()
     assert capsys.readouterr().out == first

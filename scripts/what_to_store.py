@@ -13,16 +13,25 @@ import json
 import math
 import os
 from functools import partial
+from itertools import product
 from multiprocessing import Pool
 from pathlib import Path
 
 from memory_recall_bench import RecentPlusBM25, load_longmemeval
 from memory_recall_bench.runner import replay
-from memory_recall_bench.stores import apply_store, first_words, shorten_replies_in_prompt, threadrecall_rule
+from memory_recall_bench.stores import (
+    UserFirst, apply_store, first_words, shorten_replies_in_prompt, threadrecall_rule,
+)
 from memory_recall_bench.tune import sign_test
 
 PRACTICE = Path(__file__).parents[1] / "results" / "what_to_store_practice.json"
 BUDGETS = (500, 1000, 2000, 4000, 8000)
+# How the budget is filled. The matches always come from the best to the weakest.
+PACKING = {
+    "whole exchanges": partial(RecentPlusBM25, recent_share=0),
+    "user first": UserFirst,  # the best exchange, then the user's messages, then the replies
+    "newest messages in one half": RecentPlusBM25,  # whole exchanges in the other half, as in most of our tables
+}
 # Words of every message, and of every reply next to the user's full messages, that make these two stores hold about
 # as much text as the rule. Chosen on the practice questions for the version of the rule named in results/README.md.
 EVERY, REPLY = 81, 72
@@ -40,20 +49,22 @@ STORES = {
 }
 
 
-def measure(conv, recent_share=0.0):
-    """One question: for every store the letters it holds, and whether all evidence is found at each budget.
-    The two flags are for the usual count and for the strict one (only messages that are not shortened).
-    "no limit" is a budget for all that the store can put into a prompt."""
+def measure(conv):
+    """One question. For every store: the letters it holds, whether the answer is still in the text for the prompt,
+    and for every packing whether all evidence is found at each budget. All answers come twice: the usual count and
+    the strict one, where only messages that are not shortened are evidence."""
     row = {"id": conv.id, "kind": conv.kind, "letters": sum(len(m.content) for m in conv.messages)}
     for name, store in STORES.items():
         texts = list(store(conv.messages))
         held, strict = (apply_store(conv, lambda _: texts, only_full) for only_full in (False, True))
         out = row[name] = {
             "stored": sum(min(len(m.content), len(kept)) for m, (kept, _) in zip(conv.messages, texts)),
-            "no limit": [all(held.evidence_groups), all(strict.evidence_groups)]}
-        for budget in BUDGETS:
-            _, ids, _, _, found = replay(RecentPlusBM25(recent_share), held, budget)
-            out[str(budget)] = [found, all(group.intersection(ids) for group in strict.evidence_groups)]
+            "kept": [int(all(held.evidence_groups)), int(all(strict.evidence_groups))]}
+        for packing, make in PACKING.items():
+            out[packing] = []
+            for budget in BUDGETS:
+                _, ids, _, _, found = replay(make, held, budget)
+                out[packing].append([int(found), int(all(group.intersection(ids) for group in strict.evidence_groups))])
     return row
 
 
@@ -71,16 +82,17 @@ def compare(ours, theirs):
 
 
 def tables(rows):
-    sizes = ["no limit", *map(str, BUDGETS)]
-    head = f"{' | '.join(sizes)} |\n|---|{'---|' * len(sizes)}"
+    head = f"answer kept | {' | '.join(map(str, BUDGETS))} |\n|---|{'---|' * (len(BUDGETS) + 1)}"
     groups = {"all": rows, "about the user": [r for r in rows if r["kind"] != "single-session-assistant"],
               "about the assistant's words": [r for r in rows if r["kind"] == "single-session-assistant"]}
-    for title, part in groups.items():
+    for packing, (title, part) in product(PACKING, groups.items()):
         if not part:
             continue
-        print(f"\n### {title}: {len(part)} questions\n\nAll evidence found, in % (in brackets: only messages that are "
-              f"not shortened count)\n\n| store | text stored | {head}---|")
-        found = {name: [[[r[name][size][flag] for r in part] for flag in (0, 1)] for size in sizes] for name in STORES}
+        print(f"\n### {packing}, {title}: {len(part)} questions\n\nAll evidence found, in % (in brackets: only messages "
+              f"that are not shortened count)\n\n| store | text stored | {head}---|")
+        # for every store and column the answers to all questions: the usual ones and the strict ones
+        found = {name: [tuple(zip(*column)) for column in zip(*([r[name]["kept"], *r[name][packing]] for r in part))]
+                 for name in STORES}
         for name in STORES:
             share = sum(r[name]["stored"] for r in part) / sum(r["letters"] for r in part)
             cells = (f"{100 * sum(a) / len(part):.1f} ({100 * sum(b) / len(part):.1f})" for a, b in found[name])
@@ -97,8 +109,7 @@ def main():
     p.add_argument("data", nargs="*", help="LongMemEval_s, in one file or cut into several to save memory")
     p.add_argument("--out", required=True, type=Path)
     p.add_argument("--part", choices=("test", "practice", "all"), default="test", help="questions in the tables")
-    p.add_argument("--recent-share", type=float, default=0.0, help="share of the budget for the newest messages")
-    p.add_argument("--workers", type=int, default=3)
+    p.add_argument("--workers", type=int, default=2)
     args = p.parse_args()
 
     practice, rows = set(json.loads(PRACTICE.read_text(encoding="utf-8"))), read_rows(args.out)
@@ -108,9 +119,9 @@ def main():
             os.truncate(args.out, args.out.read_bytes().rfind(b"\n") + 1)
             for path in args.data:
                 todo = [conv for conv in load_longmemeval(path) if conv.id not in rows and wanted(conv.id)]
-                for row in pool.imap_unordered(partial(measure, recent_share=args.recent_share), todo):
+                for row in pool.imap_unordered(measure, todo):
                     rows[row["id"]] = row
-                    print(json.dumps(row), file=out, flush=True)
+                    print(json.dumps(row, separators=(",", ":")), file=out, flush=True)
     tables([row for i, row in sorted(rows.items()) if wanted(i)])
 
 
