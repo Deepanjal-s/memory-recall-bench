@@ -44,8 +44,8 @@ class Conversation:
         return sum(m.tokens for m in self.messages)
 
     def evidence_age_tokens(self) -> int:
-        """Tokens from just after the last evidence message to the end."""
-        last = max(i for i, m in enumerate(self.messages) if m.id in self.evidence_ids)
+        """Tokens from just after the last evidence message to the end (all tokens if no evidence is left)."""
+        last = max((i for i, m in enumerate(self.messages) if m.id in self.evidence_ids), default=-1)
         return sum(m.tokens for m in self.messages[last + 1:])
 
 
