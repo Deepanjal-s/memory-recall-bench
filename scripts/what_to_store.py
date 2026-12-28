@@ -61,9 +61,12 @@ def measure(conv):
             "stored": sum(len(kept) for kept, _ in texts),
             "kept": [int(all(held.evidence_groups)), int(all(strict.evidence_groups))]}
         for packing, make in PACKING.items():
-            out[packing] = []
+            out[packing], adapter = [], make()
+            if not adapter.recent_share:  # then every message is searched, and one ranking serves all budgets
+                ranked = adapter.rank(conv.question, held.messages)
+                adapter.rank = lambda query, archive, ranked=ranked: ranked
             for budget in BUDGETS:
-                _, ids, _, _, found = replay(make, held, budget)
+                _, ids, _, _, found = replay(adapter, held, budget)
                 out[packing].append([int(found), int(all(group.intersection(ids) for group in strict.evidence_groups))])
     return row
 

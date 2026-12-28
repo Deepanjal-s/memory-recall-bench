@@ -99,7 +99,7 @@ class UserFirst(RecentPlusBM25):
 
     This is how threadrecall fills a prompt: the user's messages are short, and one long reply can push many of them
     out. The reply of the best exchange comes first only if it needs at most a third of the budget. One difference:
-    threadrecall cuts a best match that is too long, here a message goes in as a whole or not at all."""
+    threadrecall also cuts a best match that is too long, here a message goes in as a whole or not at all."""
 
     name = "user-first+bm25"
 
