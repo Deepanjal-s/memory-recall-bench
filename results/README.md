@@ -861,8 +861,8 @@ Limits:
   packings shown here that changed the result of at most 4 of them at any prompt size. Both projects have the same author.
 
 The rule is imported from threadrecall and not copied, so that the real code is measured. These numbers belong to its
-commit `21300f7` (branch `what-to-store`, not released yet). The simple stores hold 75 and 83 words because
-that gives them the rule's size on the practice questions. Results per question: [`what_to_store.jsonl`](what_to_store.jsonl).
+commit `21300f7`. Its way to join a short answer with a question was repaired after that. The simple stores hold 75 and
+83 words because that gives them the rule's size on the practice questions. Results per question: [`what_to_store.jsonl`](what_to_store.jsonl).
 
 ```sh
 python scripts/what_to_store.py --out results/what_to_store.jsonl      # prints all tables, also the strict count
