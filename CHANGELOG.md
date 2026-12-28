@@ -2,7 +2,11 @@
 
 ## Unreleased
 
+### Added
+- `memory_recall_bench.stores`: measure what a chat memory has to store. `apply_store` returns a conversation as a memory with a given store holds it, for example only the user's messages, the first words of every message or threadrecall's storing rule (optional import). `UserFirst` fills the prompt with the user's messages before the replies. `scripts/what_to_store.py` compares ten stores on LongMemEval_s ([results](results/README.md#what-does-a-chat-memory-have-to-store-all-479-2026-12-24)).
+
 ### Fixed
+- `run()` no longer fails for a conversation without evidence messages.
 - `mrb report`: a miss whose evidence is the archive reply partner of a ranked hit already in the recent window is labelled **partner of a recent hit**, not "never retrieved". Labels only; recall unchanged.
 
 ## 0.8.1

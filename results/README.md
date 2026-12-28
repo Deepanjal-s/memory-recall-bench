@@ -763,3 +763,109 @@ itself: fill never overtook cut6 here, even with histories shorter than LoCoMo's
 chosen on the original histories, so its lead there may be optimistic. For 65 questions the evidence
 alone exceeded 10k tokens, so their short histories contain only evidence.
 [History-length lab](https://github.com/Deepanjal-s/My-github-Resolve/tree/main/kaggle/history-length)
+
+## What does a chat memory have to store? (all 479, 2026-12-24)
+
+Most of a chat history is long AI replies. [threadrecall](https://github.com/Deepanjal-s/threadrecall) therefore stores
+the user's messages in full (up to 400 words), an outline of every long reply, and rare words of the rest that only the
+search sees. Is that enough to answer later questions, and does something simpler do as well?
+
+Same data, BM25 search, token counts and strict replay as above, without a recent window. The prompt is filled as
+threadrecall does it: the best exchange, then the user's messages, then the replies, each from the best match to the
+weakest. A shortened message counts as evidence only if at least 80% of the answer's words that were in it are still in
+the text for the prompt. Settings were chosen on [120 questions](what_to_store_practice.json); the tables show the other
+359. All-evidence recall in %, by prompt size in tokens:
+
+| Stored and searched | In the prompt | Text stored | Answer kept | 500 | 1k | 2k | 4k | 8k |
+|---|---|---|---|---|---|---|---|---|
+| everything | the same | 100.0% | 100.0 | 66.6 | 77.2 | 85.2 | 90.5 | 92.2 |
+| **the rule** | the same, without the rare words | 35.7% | 94.2 | 64.6 | 75.5 | 82.5 | 84.4 | 85.5 |
+| **only the user's messages** | the same | 12.5% | 90.5 | 65.5 | 73.0 | 77.2 | 78.0 | 78.8 |
+| user's messages, first 25 words of every reply | the same | 20.1% | 92.8 | 63.8 | 73.0 | 78.8 | 80.8 | 81.9 |
+| user's messages, first 75 words of every reply | the same | 35.4% | 95.0 | 65.7 | 74.4 | 80.8 | 84.1 | 85.8 |
+| user's messages, first 150 words of every reply | the same | 56.3% | 98.6 | 68.5 | 75.5 | 84.1 | 87.7 | 89.7 |
+| user's messages, first 300 words of every reply | the same | 86.0% | 99.7 | 66.6 | 76.9 | 84.1 | 89.4 | 91.6 |
+| first 83 words of every message | the same | 35.5% | 94.2 | 61.6 | 72.7 | 80.5 | 83.6 | 85.5 |
+| everything | replies shortened by the rule | 100.0% | 94.2 | 63.0 | 76.9 | 82.2 | 86.1 | 87.7 |
+| everything | only the user's messages | 100.0% | 90.5 | 65.2 | 74.4 | 80.8 | 83.8 | 85.5 |
+
+Paired differences in points with a 95% interval (won / lost, sign test, p if below 0.05):
+
+| The rule minus | 500 | 1k | 2k | 4k | 8k |
+|---|---|---|---|---|---|
+| everything | -1.9 ± 3.1 (13 / 20) | -1.7 ± 2.8 (10 / 16) | -2.8 ± 3.1 (11 / 21) | -6.1 ± 2.9 (4 / 26, p<0.001) | -6.7 ± 2.9 (3 / 27, p<0.001) |
+| only the user's messages | -0.8 ± 2.9 (13 / 16) | +2.5 ± 2.7 (17 / 8) | +5.3 ± 2.8 (23 / 4, p<0.001) | +6.4 ± 2.5 (23 / 0, p<0.001) | +6.7 ± 2.6 (24 / 0, p<0.001) |
+| user's messages, first 25 words of every reply | +0.8 ± 3.1 (18 / 15) | +2.5 ± 2.7 (17 / 8) | +3.6 ± 2.4 (16 / 3, p=0.004) | +3.6 ± 2.4 (16 / 3, p=0.004) | +3.6 ± 2.4 (16 / 3, p=0.004) |
+| user's messages, first 75 words of every reply (same size) | -1.1 ± 2.9 (12 / 16) | +1.1 ± 2.6 (13 / 9) | +1.7 ± 2.7 (15 / 9) | +0.3 ± 2.5 (11 / 10) | -0.3 ± 2.6 (11 / 12) |
+| first 83 words of every message (same size) | +3.1 ± 3.5 (26 / 15) | +2.8 ± 3.3 (23 / 13) | +1.9 ± 3.0 (19 / 12) | +0.8 ± 2.9 (16 / 13) | +0.0 ± 3.2 (17 / 17) |
+
+By kind of question (% for the first group, number of questions for the small second one):
+
+| Stored | About the user (322): 1k | 2k | 4k | 8k | About the AI's words (37): still stored | 1k | 2k | 4k | 8k |
+|---|---|---|---|---|---|---|---|---|---|
+| everything | 80.4 | 86.6 | 92.2 | 94.1 | 37 | 18 | 27 | 28 | 28 |
+| the rule | 80.7 | 88.2 | 90.4 | 91.0 | 16 | 11 | 12 | 12 | 14 |
+| only the user's messages | 80.4 | 85.1 | 86.0 | 87.0 | 3 | 3 | 3 | 3 | 3 |
+| first 75 words of every reply | 79.2 | 86.0 | 89.8 | 90.7 | 19 | 12 | 13 | 13 | 16 |
+| first 150 words of every reply | 78.3 | 87.3 | 91.3 | 92.5 | 32 | 19 | 21 | 21 | 24 |
+| first 300 words of every reply | 80.4 | 85.7 | 91.3 | 93.5 | 36 | 17 | 26 | 27 | 28 |
+
+What it shows:
+
+- **What the user wrote is an eighth of the text and holds almost everything that is asked about the user.** For these
+  322 questions it is as good as the whole history up to 2,000 tokens, and 6 to 7 points worse from 4,000 tokens on.
+  The sessions that are still missing at 8,000 tokens share no word with the question (55 of 55, counted over all 359
+  questions). If the full replies are searched too, 94.4% are found at 8k instead of 87.0%.
+- **The rule stores 36% of the text and is 2 to 3 points below storing everything up to 2,000 tokens, 6 to 7 points from
+  4,000 on.** The small gap is not significant here, but it is with all 479 questions (2.7 points at 1k, p=0.047; 4.8 at
+  2k, p=0.001).
+- **Compared with only the user's messages, the rule's other 23% of the text bring nothing clear up to 1,000 tokens and
+  5 to 7 points from 2,000 on.**
+- **A plain cut is as good as the outline.** The user's messages and the first 75 words of every reply need the same
+  space, and with this packing no prompt size shows a difference (all p > 0.3, also on the practice questions with p > 0.15). Cutting
+  every message after 83 words is not measurably worse either, but it cuts into the evidence: if only messages in
+  full count, it finds 66.6% at 1k, the rule 73.3%.
+- **All small stores lose the AI's words.** The rule keeps the answer for 16 of 37 such questions. The first 150 words of
+  every reply (56% of the text) keep 32, the first 300 words (86%) keep 36.
+
+With whole exchanges in the prompt, as in the other sections, the order of the stores changes:
+
+| Stored and searched | In the prompt | Text stored | Answer kept | 500 | 1k | 2k | 4k | 8k |
+|---|---|---|---|---|---|---|---|---|
+| everything | the same | 100.0% | 100.0 | 12.0 | 32.0 | 55.2 | 73.5 | 81.1 |
+| everything | replies shortened by the rule | 100.0% | 94.2 | 46.8 | 67.7 | 76.0 | 82.7 | 87.7 |
+| everything | only the user's messages | 100.0% | 90.5 | 65.2 | 74.4 | 80.8 | 83.8 | 85.5 |
+| **the rule** | the same, without the rare words | 35.7% | 94.2 | 48.7 | 67.4 | 75.8 | 83.0 | 85.5 |
+| **only the user's messages** | the same | 12.5% | 90.5 | 65.5 | 73.0 | 77.2 | 78.0 | 78.8 |
+| user's messages, first 75 words of every reply | the same | 35.4% | 95.0 | 41.8 | 64.6 | 74.4 | 79.7 | 84.4 |
+
+Here one long reply can fill a small prompt, so at 1,000 tokens the rule finds 67% and the full store 32%. This gain
+comes from the short prompt and not from storing less: with everything stored and the same short replies in the prompt it
+is 68%, with only the user's messages in the prompt 74%. In this packing the user's messages alone beat the rule at 500
+tokens (73 questions against 13) and at 1,000 (38 against 18, p=0.010), and the rule is ahead from 4,000 on. It is also
+ahead of the cut after 75 words at 500 (42 against 17, p=0.002) and 4,000 tokens (19 against 7, p=0.029). If the newest
+messages fill half of the budget, as in most sections above, most numbers are lower and the rule is ahead of the
+user's messages only at 8,000 tokens, without significance (the script prints this too).
+
+Limits:
+
+- This counts whether the evidence is in the prompt. No model answered the questions.
+- One English dataset, and 90% of its questions are about what the user said. The total depends on that mix: of the
+  practice questions 16% ask for the AI's words. Only 37 test questions do, so small differences there mean little.
+- "80% of the answer's words" is a rough check. If only messages in full count, the rule is 2 to 3 points lower.
+- BM25 search only, four letters per token, and no correction of the p values for the number of comparisons.
+- threadrecall gives a long reply that is itself the best match up to half of the prompt and cuts it. Here a message goes
+  in as a whole or not at all. It also puts the replies first if a question asks for the AI's words, which these tables
+  leave out.
+- The rule was simplified after its first results on these 359 questions were known. In the two
+  packings shown here that changed the result of at most 4 of them at any prompt size. Both projects have the same author.
+
+The rule is imported from threadrecall and not copied, so that the real code is measured. These numbers belong to its
+commit `21300f7`. Its way to join a short answer with a question was repaired after that. The simple stores hold 75 and
+83 words because that gives them the rule's size on the practice questions. Results per question: [`what_to_store.jsonl`](what_to_store.jsonl).
+
+```sh
+python scripts/what_to_store.py --out results/what_to_store.jsonl      # prints all tables, also the strict count
+pip install PATH_TO_THREADRECALL
+python scripts/what_to_store.py --part all --out rows.jsonl longmemeval_s_cleaned.json      # measures again, about 15 minutes
+```
